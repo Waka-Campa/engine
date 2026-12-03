@@ -125,6 +125,11 @@ const fleet = recs.map(r => {
   };
 });
 
+/* Bookings our own page has taken and is holding until RCM comes back. These must
+   block exactly like an RCM booking, or two customers get sold the same camper. */
+const qHolds = $('Read Queue').all().map(i => i.json)
+  .filter(j => j && j.ref && String(j.status) === 'queued');
+
 /* Demand, grouped by van and sorted so the chain can be walked. */
 const byCar = new Map();
 const carByFleetno = new Map();
@@ -147,6 +152,18 @@ const buffer = rules.turnaround_hours * HOUR;
 function blocksFor(v) {
   const carid = carByFleetno.get(v.fleetno);
   return carid ? (byCar.get(carid) || []) : [];
+}
+
+/* A queue hold is keyed on the fleet number, since RCM has never heard of it. */
+function heldFor(v) {
+  const key = String(v.fleetno).toUpperCase();
+  const out = [];
+  for (const q of qHolds) {
+    if (String(q.fleetno || '').toUpperCase() !== key) continue;
+    const a = toMs(q.pickup_iso), b = toMs(q.dropoff_iso);
+    if (a !== null && b !== null) out.push({ pickup: a, dropoff: b, ref: q.ref });
+  }
+  return out;
 }
 
 function onFleet(v, start, end) {
@@ -192,6 +209,8 @@ for (const cat of CATS) {
     if (v.categoryid !== cat.id) continue;
     const off = onFleet(v, pickup, dropoff);
     if (off) { if (explain) why.push({ fleetno: v.fleetno, reason: off }); continue; }
+    const held = heldFor(v).find(h => h.pickup - buffer < dropoff && h.dropoff + buffer > pickup);
+    if (held) { if (explain) why.push({ fleetno: v.fleetno, reason: 'held by booking ' + held.ref }); continue; }
     const oos = outOfService(v, pickup, dropoff);
     if (oos) { if (explain) why.push({ fleetno: v.fleetno, reason: 'out of service: ' + oos.reason }); continue; }
     const c = clash(v, pickup, dropoff);
@@ -255,6 +274,7 @@ return [{
       fleet_size: fleet.length,
       blocks: rawBlocks.length,
       vehicle_blocks: vBlocks.length,
+      queue_holds: qHolds.length,
       blocks_rebuilt_at: rebuiltAt,
       generated_at: new Date().toISOString()
     }
