@@ -180,6 +180,18 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   font-size:11px; text-transform:uppercase; letter-spacing:.05em; font-weight:700;
   padding:4px 8px; border-bottom:1px solid var(--sh-line);
 }
+/* Hover panel, same shape as RCM's. Fixed colours like the rest of the grid, so it
+   reads identically in light and dark. */
+.sh-tip {
+  position:fixed; z-index:40; max-width:340px; pointer-events:none;
+  background:#1b2026; color:#f2f5f8; border:1px solid #000; border-radius:4px;
+  box-shadow:0 6px 20px rgba(0,0,0,.35); padding:8px 11px; font-size:12px; line-height:1.55;
+}
+.sh-tip .t { font-weight:700; margin-bottom:5px; }
+.sh-tip dl { display:grid; grid-template-columns:auto 1fr; gap:1px 10px; margin:0; }
+.sh-tip dt { color:#9fb0c0; }
+.sh-tip dd { margin:0; font-variant-numeric:tabular-nums; }
+.sh-tip .flag { margin-top:5px; color:#ffcf6b; }
 .sh-row.tot { background:var(--sh-head); border-top:2px solid #8b97a5; font-weight:700; }
 .sh-row.tot .sh-label { background:var(--sh-head); }
 .sh-row.tot .sh-cell { color:var(--sh-ink); }
@@ -534,9 +546,77 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     return 15;
   }
 
+  /* 'Sat 28-Nov-2026 13:00' and 'Wed Dec 2nd 26', the way RCM writes them. */
+  function fmtStamp(iso) {
+    var p = iso.slice(0, 10).split('-'), t = iso.slice(11, 16);
+    return DOW[dowOf(iso.slice(0, 10))] + ' ' + p[2] + '-' + MON[Number(p[1]) - 1] + '-' + p[0] + (t ? ' ' + t : '');
+  }
+  function ordinal(n) {
+    if (n > 3 && n < 21) return n + 'th';
+    return n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+  }
+  function fmtShort(iso) {
+    var p = iso.slice(0, 10).split('-');
+    return DOW[dowOf(iso.slice(0, 10))] + ' ' + MON[Number(p[1]) - 1] + ' ' + ordinal(Number(p[2])) + ' ' + p[0].slice(2);
+  }
+
+  var tipEl = null;
+  function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }
+
+  function showTip(sp, legend, x, y) {
+    hideTip();
+    var row = function (k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; };
+    /* RCM's own wording. A reservation number of 0 is RCM's, not a missing value,
+       so the panel says so rather than printing a bare zero. */
+    var lead = sp.resno ? sp.resno + ': ' : '';
+    var title = lead + (sp.hirer || 'No name') + ', Returned to ' + sp.to_code + ', on ' + fmtShort(sp.to);
+    var html = '<div class="t">' + esc(title) + '</div><dl>' +
+      row('ResNo', sp.resno ? sp.resno : 'not set by RCM') +
+      row('Type', legend[sp.code] || '') +
+      row('Pickup', fmtStamp(sp.from) + '  ' + sp.from_code) +
+      row('Drop off', fmtStamp(sp.to) + '  ' + sp.to_code) +
+      row('Rental days', sp.rental_days || '—') +
+      '</dl>';
+    if (sp.onrequest || sp.closed) {
+      html += '<div class="flag">' + (sp.onrequest ? 'On request' : '') +
+        (sp.onrequest && sp.closed ? ' · ' : '') + (sp.closed ? 'Closed' : '') + '</div>';
+    }
+    tipEl = document.createElement('div');
+    tipEl.className = 'sh-tip';
+    tipEl.innerHTML = html;
+    document.body.appendChild(tipEl);
+    var r = tipEl.getBoundingClientRect();
+    var left = Math.min(x + 14, window.innerWidth - r.width - 8);
+    var top = y + 18 + r.height > window.innerHeight ? y - r.height - 12 : y + 18;
+    tipEl.style.left = Math.max(8, left) + 'px';
+    tipEl.style.top = Math.max(8, top) + 'px';
+  }
+
+  /* One listener on the grid rather than one per bar: a quarter of a year is a few
+     thousand bars and they are rebuilt on every filter change. */
+  $('shInner').addEventListener('mouseover', function (e) {
+    var bar = e.target.closest ? e.target.closest('.bar') : null;
+    if (!bar) return;
+    try { showTip(JSON.parse(bar.getAttribute('data-sp')), sheetLegend, e.clientX, e.clientY); } catch (err) { hideTip(); }
+  });
+  $('shInner').addEventListener('mousemove', function (e) {
+    if (!tipEl) return;
+    var bar = e.target.closest ? e.target.closest('.bar') : null;
+    if (!bar) { hideTip(); return; }
+    var r = tipEl.getBoundingClientRect();
+    tipEl.style.left = Math.max(8, Math.min(e.clientX + 14, window.innerWidth - r.width - 8)) + 'px';
+    tipEl.style.top = Math.max(8, e.clientY + 18 + r.height > window.innerHeight ? e.clientY - r.height - 12 : e.clientY + 18) + 'px';
+  });
+  $('shInner').addEventListener('mouseleave', hideTip);
+  $('shWrap').addEventListener('scroll', hideTip);
+
+  var sheetLegend = {};
+
   function renderSheet(d) {
     var dates = d.dates || [], vans = d.vehicles || [], tot = d.totals || [];
     var today = todayISO();
+    sheetLegend = d.legend || {};
+    hideTip();
     $('shVans').textContent = vans.length;
     $('shFree').textContent = tot.length ? tot[0].free : '—';
 
@@ -591,10 +671,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         if (a === null || b === null || b < a) return;
         var w = (b - a + 1) * cw - 2;
         var back = sp.route && sp.route.length === 3 ? 'back ' + sp.route.charAt(2) : '';
-        var tip = (sp.hirer || 'no name') + '\n' + (d.legend[sp.code] || '') + '  ' + sp.route +
-          '\n' + sp.from.replace('T', ' ') + ' to ' + sp.to.replace('T', ' ') +
-          (sp.onrequest ? '\non request' : '') + (sp.closed ? '\nclosed' : '');
-        html += '<div class="bar b-' + sp.code + (w < 54 ? ' narrow' : '') + '" title="' + esc(tip) + '"' +
+        html += '<div class="bar b-' + sp.code + (w < 54 ? ' narrow' : '') +
+          '" data-sp="' + esc(JSON.stringify(sp)) + '" data-code="' + esc(sp.code) + '"' +
           ' style="left:' + (a * cw + 1) + 'px;width:' + w + 'px">';
         if (w >= 46) {
           html += '<span class="who">' + esc(sp.hirer || '—') + '</span>';
