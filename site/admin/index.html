@@ -223,7 +223,9 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     </a>
     <nav class="nav" id="nav" hidden>
       <button type="button" data-tab="sheet" class="active">Availability</button>
+      <button type="button" data-tab="queue">Bookings</button>
       <button type="button" data-tab="fleet">Out of service</button>
+      <button type="button" data-tab="exceptions">RCM log</button>
       <button type="button" data-tab="rates">Rates</button>
       <button type="button" data-tab="settings">Settings</button>
     </nav>
@@ -292,6 +294,68 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <span>AKL Auckland &middot; CHC Christchurch &middot; ZQN Queenstown</span>
       </p>
       <p class="muted small" id="shNote" style="margin-top:10px"></p>
+    </div>
+  </section>
+
+  <!-- Booking queue -->
+  <section id="queueView" hidden>
+    <div class="card">
+      <div class="head">
+        <div>
+          <h2>Bookings taken by the page</h2>
+          <p class="muted small" style="margin:0">Each one is holding a specific camper. They go into Rental Car Manager when its API comes back. Cancelling one releases the van straight away.</p>
+        </div>
+        <div class="stat">
+          <div><div class="k">Holding</div><div class="v" id="qQueued">—</div></div>
+          <div><div class="k">In RCM</div><div class="v" id="qWritten">—</div></div>
+        </div>
+      </div>
+      <div id="queueErr" class="alert bad" hidden></div>
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Reference</th><th>Status</th><th>Vehicle</th><th>Campervan</th><th>Pick up</th><th>Drop off</th><th>Hirer</th><th>RCM</th><th></th></tr></thead>
+          <tbody id="qBody"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="qEmpty" hidden style="margin-top:12px">No bookings yet.</p>
+    </div>
+  </section>
+
+  <!-- RCM exceptions -->
+  <section id="exceptionsView" hidden>
+    <div class="card">
+      <h2>Record a change made in RCM</h2>
+      <p class="muted small">From cutover nobody should create or change anything in Rental Car Manager, because we cannot see it and the engine would keep selling a camper that is already gone. When you have no choice, write it down here the same day. An exception nobody recorded is how a van gets sold twice.</p>
+      <div id="exErr" class="alert bad" hidden></div>
+      <div class="sheet-controls">
+        <div><label class="fld" for="exKind">What happened</label><select id="exKind"></select></div>
+        <div><label class="fld" for="exWho">Who did it</label><input type="text" id="exWho" maxlength="60" placeholder="Your name"></div>
+        <div><label class="fld" for="exWhen">When</label><input type="datetime-local" id="exWhen"></div>
+        <div><label class="fld" for="exFleet">Vehicle, if any</label><input type="text" id="exFleet" maxlength="12" placeholder="T214"></div>
+      </div>
+      <div class="sheet-controls">
+        <div><label class="fld" for="exRef">RCM reference, if any</label><input type="text" id="exRef" maxlength="40" placeholder="3301"></div>
+        <div style="grid-column:span 2"><label class="fld" for="exWhat">What you changed</label><input type="text" id="exWhat" maxlength="500" placeholder="Walk in at Queenstown, booked T214 for 5 to 9 Dec"></div>
+        <div><label class="fld" for="exWhy">Why it could not wait</label><input type="text" id="exWhy" maxlength="300" placeholder="customer at the counter"></div>
+      </div>
+      <div style="margin-top:4px"><button class="btn" type="button" id="exAdd">Record it</button></div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <div><h2>The log</h2></div>
+        <div class="stat">
+          <div><div class="k">Open</div><div class="v" id="exOpen">—</div></div>
+          <div><div class="k">Total</div><div class="v" id="exTotal">—</div></div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>When</th><th>Who</th><th>What happened</th><th>Vehicle</th><th>RCM ref</th><th>Detail</th><th></th></tr></thead>
+          <tbody id="exBody"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="exEmpty" hidden style="margin-top:12px">Nothing recorded. That is the goal.</p>
     </div>
   </section>
 
@@ -474,7 +538,10 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     $('loginView').hidden = on;
     $('nav').hidden = !on;
     $('signout').hidden = !on;
-    if (!on) { $('sheetView').hidden = true; $('fleetView').hidden = true; $('ratesView').hidden = true; $('settingsView').hidden = true; }
+    if (!on) {
+      ['sheetView', 'queueView', 'fleetView', 'exceptionsView', 'ratesView', 'settingsView']
+        .forEach(function (v) { $(v).hidden = true; });
+    }
   }
   function signOut() {
     token = null;
@@ -513,14 +580,127 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       b.classList.toggle('active', b.getAttribute('data-tab') === name);
     });
     $('sheetView').hidden = name !== 'sheet';
+    $('queueView').hidden = name !== 'queue';
     $('fleetView').hidden = name !== 'fleet';
+    $('exceptionsView').hidden = name !== 'exceptions';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
     if (name === 'sheet') loadSheet();
+    if (name === 'queue') loadQueue();
     if (name === 'fleet') loadBlocks();
+    if (name === 'exceptions') loadExceptions();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
   }
+
+  /* ---------------- booking queue ---------------- */
+  function loadQueue() {
+    showErr('queueErr', '');
+    $('qBody').innerHTML = '<tr><td colspan="9" class="muted">Loading…</td></tr>';
+    call('admin-booking-queue', { token: token, action: 'list' })
+      .then(function (d) {
+        if (!d || d.ok !== true) { showErr('queueErr', (d && d.error) || 'Could not load the bookings.'); $('qBody').innerHTML = ''; return; }
+        var rows = d.bookings || [], c = d.counts || {};
+        $('qQueued').textContent = c.queued || 0;
+        $('qWritten').textContent = c.written || 0;
+        $('qEmpty').hidden = rows.length > 0;
+        $('qBody').innerHTML = rows.map(function (r) {
+          var canCancel = r.status === 'queued';
+          return '<tr><td><strong>' + esc(r.ref) + '</strong></td>' +
+            '<td>' + esc(r.status) + '</td>' +
+            '<td>' + esc(r.fleetno || '') + '</td>' +
+            '<td>' + esc(r.category || '') + '</td>' +
+            '<td>' + esc((r.pickup_iso || '').replace('T', ' ')) + '</td>' +
+            '<td>' + esc((r.dropoff_iso || '').replace('T', ' ')) + '</td>' +
+            '<td>' + esc(((r.first_name || '') + ' ' + (r.last_name || '')).trim()) +
+            '<br><span class="muted">' + esc(r.email || '') + '</span></td>' +
+            '<td>' + esc(r.rcm_resno ? String(r.rcm_resno) : (r.last_error ? '—' : '')) +
+            (r.last_error ? '<br><span class="muted">' + esc(String(r.last_error).slice(0, 60)) + '</span>' : '') + '</td>' +
+            '<td>' + (canCancel ? '<button class="btn secondary" type="button" data-cancelref="' + esc(r.ref) + '">Cancel</button>' : '') + '</td></tr>';
+        }).join('');
+      })
+      .catch(function (err) { showErr('queueErr', err.message); $('qBody').innerHTML = ''; });
+  }
+
+  $('qBody').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-cancelref]') : null;
+    if (!b) return;
+    b.disabled = true;
+    call('admin-booking-queue', { token: token, action: 'cancel', ref: b.getAttribute('data-cancelref'), reason: 'cancelled from the admin portal' })
+      .then(function (d) {
+        if (!d || d.ok !== true) { showErr('queueErr', (d && d.error) || 'Could not cancel it.'); b.disabled = false; return; }
+        toast(d.cancelled + ' cancelled, ' + d.released + ' released');
+        loadQueue();
+      })
+      .catch(function (err) { showErr('queueErr', err.message); b.disabled = false; });
+  });
+
+  /* ---------------- RCM exceptions ---------------- */
+  var exKindsFilled = false;
+
+  function loadExceptions() {
+    showErr('exErr', '');
+    $('exBody').innerHTML = '<tr><td colspan="7" class="muted">Loading…</td></tr>';
+    call('admin-rcm-exceptions', { token: token, action: 'list' })
+      .then(function (d) {
+        if (!d || d.ok !== true) { showErr('exErr', (d && d.error) || 'Could not load the log.'); $('exBody').innerHTML = ''; return; }
+        if (!exKindsFilled) {
+          (d.kinds || []).forEach(function (k) {
+            var o = document.createElement('option'); o.value = k; o.textContent = k.charAt(0).toUpperCase() + k.slice(1);
+            $('exKind').appendChild(o);
+          });
+          exKindsFilled = true;
+        }
+        var rows = d.exceptions || [], c = d.counts || {};
+        $('exOpen').textContent = c.open || 0;
+        $('exTotal').textContent = c.total || 0;
+        $('exEmpty').hidden = rows.length > 0;
+        $('exBody').innerHTML = rows.map(function (r) {
+          return '<tr' + (r.resolved ? ' style="opacity:.6"' : '') + '>' +
+            '<td>' + esc((r.happened_at || '').replace('T', ' ')) + '</td>' +
+            '<td>' + esc(r.who || '') + '</td>' +
+            '<td>' + esc(r.kind || '') + '</td>' +
+            '<td>' + esc(r.fleetno || '') + '</td>' +
+            '<td>' + esc(r.rcm_ref || '') + '</td>' +
+            '<td>' + esc(r.what || '') + (r.why ? '<br><span class="muted">' + esc(r.why) + '</span>' : '') + '</td>' +
+            '<td>' + (r.resolved ? '<span class="muted">done</span>' :
+              '<button class="btn secondary" type="button" data-resolve="' + esc(r.id) + '">Mark done</button>') + '</td></tr>';
+        }).join('');
+      })
+      .catch(function (err) { showErr('exErr', err.message); $('exBody').innerHTML = ''; });
+  }
+
+  $('exBody').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-resolve]') : null;
+    if (!b) return;
+    b.disabled = true;
+    call('admin-rcm-exceptions', { token: token, action: 'resolve', id: Number(b.getAttribute('data-resolve')) })
+      .then(function (d) {
+        if (!d || d.ok !== true) { showErr('exErr', (d && d.error) || 'Could not mark it done.'); b.disabled = false; return; }
+        toast('Marked done'); loadExceptions();
+      })
+      .catch(function (err) { showErr('exErr', err.message); b.disabled = false; });
+  });
+
+  $('exAdd').addEventListener('click', function () {
+    showErr('exErr', '');
+    if (!$('exWho').value.trim()) { showErr('exErr', 'Put your name in, so we know who to ask.'); return; }
+    if (!$('exWhat').value.trim()) { showErr('exErr', 'Describe what you changed in RCM.'); return; }
+    $('exAdd').disabled = true;
+    call('admin-rcm-exceptions', {
+      token: token, action: 'add',
+      kind: $('exKind').value, who: $('exWho').value.trim(),
+      happened_at: $('exWhen').value || undefined,
+      fleetno: $('exFleet').value.trim(), rcm_ref: $('exRef').value.trim(),
+      what: $('exWhat').value.trim(), why: $('exWhy').value.trim()
+    }).then(function (d) {
+      $('exAdd').disabled = false;
+      if (!d || d.ok !== true) { showErr('exErr', (d && d.error) || 'Could not record it.'); return; }
+      toast('Recorded');
+      ['exFleet', 'exRef', 'exWhat', 'exWhy'].forEach(function (id) { $(id).value = ''; });
+      loadExceptions();
+    }).catch(function (err) { $('exAdd').disabled = false; showErr('exErr', err.message); });
+  });
 
   /* ---------------- out of service ---------------- */
   function loadBlocks() {
