@@ -47,6 +47,10 @@ for (const r of rows) {
     closed: !!r.closed,
     onrequest: !!r.onrequest,
     hirer: String(r.lastname || '').trim(),
+    /* Carried for the hover panel, not as a key: RCM writes reservationno 0 on a
+       whole class of bookings, so it identifies nothing. */
+    resno: Number(r.reservationno) || 0,
+    rental_days: Number(r.rental_days) || 0,
     source: 'rcm',
     rebuilt_at: stamp
   });

@@ -19,9 +19,9 @@ const CATS = [
   { slug: 'explorer_saver', id: 2, label: 'Explorer Saver' }
 ];
 const LOCS = [
-  { slug: 'auckland', id: 1, label: 'Auckland', mark: 'A' },
-  { slug: 'christchurch', id: 7, label: 'Christchurch', mark: 'C' },
-  { slug: 'queenstown', id: 8, label: 'Queenstown', mark: 'Q' }
+  { slug: 'auckland', id: 1, label: 'Auckland', mark: 'A', code: 'AKL' },
+  { slug: 'christchurch', id: 7, label: 'Christchurch', mark: 'C', code: 'CHC' },
+  { slug: 'queenstown', id: 8, label: 'Queenstown', mark: 'Q', code: 'ZQN' }
 ];
 /* Cell codes. The page fixes a colour to each and never changes it between
    light and dark, so the sheet reads the same whatever theme is on. */
@@ -129,6 +129,10 @@ for (const b of rawBlocks) {
     closed: !!b.closed,
     onrequest: !!b.onrequest,
     hirer: String(b.hirer || '').trim(),
+    /* RCM writes reservationno 0 on a whole class of bookings, so this is for
+       display only and the sheet says so rather than printing a bare 0. */
+    resno: Number(b.resno) || 0,
+    rental_days: Number(b.rental_days) || 0,
     code: t ? t.code : 'R',
     key: t ? t.key : 'reservation',
     /* RCM also carries a one-way flag, but it is set on 155 same-branch bookings
@@ -175,6 +179,9 @@ function row(v) {
     .map(x => ({
       from: x.pickup_iso, to: x.dropoff_iso, code: x.code, hirer: x.hirer,
       closed: x.closed, onrequest: x.onrequest,
+      resno: x.resno, rental_days: x.rental_days,
+      from_code: (locById(x.pickup_locid) || { code: '?' }).code,
+      to_code: (locById(x.dropoff_locid) || { code: '?' }).code,
       route: (locById(x.pickup_locid) || { mark: '?' }).mark + '>' + (locById(x.dropoff_locid) || { mark: '?' }).mark
     }));
   return {
