@@ -75,6 +75,9 @@ const rules = {
   one_way: true,
   substitution: false
 };
+/* The page asks here whether to show Book now at all, so the button and the
+   endpoint are driven by one switch rather than two. */
+const bookingOpen = String(settings.booking_enabled || '').trim().toLowerCase() === 'yes';
 
 function fail(code, error) {
   return [{ json: { httpStatus: 400, response: { status: 'ERR', code, error, categories: [] } } }];
@@ -270,6 +273,7 @@ return [{
         one_way: dropBranch.id !== branch.id
       },
       rules,
+      booking_open: bookingOpen,
       categories: out,
       fleet_size: fleet.length,
       blocks: rawBlocks.length,
