@@ -31,9 +31,12 @@ const TYPES = [
   { key: 'maintenance', code: 'M', restypeid: 3, label: 'Maintenance, non revenue' },
   { key: 'returned', code: 'T', restypeid: 6, label: 'Returned' }
 ];
+/* Vans Ops has taken off sale from our side. Not an RCM type: ours. */
+const SERVICE = { key: 'service', code: 'S', label: 'Out of service' };
 /* When more than one block lands on a day, the one furthest down this list wins,
-   so a hire in progress is never hidden behind a finished one. */
-const PRECEDENCE = ['T', 'M', 'R', 'H'];
+   so a hire in progress is never hidden behind a finished one, and a camper in the
+   workshop beats everything because it cannot go out whatever RCM says. */
+const PRECEDENCE = ['T', 'M', 'R', 'H', 'S'];
 
 const catBySlug = s => CATS.find(c => c.slug === String(s || '').toLowerCase());
 const locBySlug = s => LOCS.find(l => l.slug === String(s || '').toLowerCase());
@@ -53,6 +56,8 @@ const bad = (code, error) => [{ json: { httpStatus: 400, response: { ok: false, 
 const body = $('Sheet Request').first().json.body || {};
 const fleetRes = $('Read Fleet').first().json || {};
 const rawBlocks = $('Read Blocks').all().map(i => i.json).filter(j => j && j.carid);
+const vBlocks = $('Read Vehicle Blocks').all().map(i => i.json)
+  .filter(j => j && j.fleetno && j.active !== false);
 
 /* Window. RCM's sheet takes a From and a To, so this does too; start plus days
    still works for anything already calling it that way. */
@@ -83,7 +88,7 @@ if (body.branch && !wantLoc) return bad('BAD_BRANCH', 'unknown branch');
 /* Which booking types to draw. Leaving one out does not delete it, it just stops
    it covering the day, exactly as unticking a box on RCM's sheet does. */
 const show = {};
-for (const t of TYPES) {
+for (const t of TYPES.concat([SERVICE])) {
   const v = (body.show || {})[t.key];
   show[t.key] = v === undefined ? true : v === true;
 }
@@ -141,6 +146,25 @@ for (const b of rawBlocks) {
   });
   if (b.fleetno) carByFleetno.set(String(b.fleetno).trim(), key);
 }
+/* Out of service blocks hang off the fleet number rather than RCM's car id, since
+   RCM knows nothing about them. They cover whole days. */
+const serviceByFleetno = new Map();
+for (const b of vBlocks) {
+  const key = String(b.fleetno).trim().toUpperCase();
+  if (!serviceByFleetno.has(key)) serviceByFleetno.set(key, []);
+  serviceByFleetno.get(key).push({
+    pickup: toMs(String(b.from_iso || '').slice(0, 10)),
+    dropoff: toMs(String(b.to_iso || '').slice(0, 10)) + DAY - 60000,
+    pickup_iso: String(b.from_iso || '').slice(0, 10) + 'T00:00',
+    dropoff_iso: String(b.to_iso || '').slice(0, 10) + 'T23:59',
+    pickup_locid: 0, dropoff_locid: 0,
+    nonrevenue: true, closed: false, onrequest: false,
+    hirer: String(b.reason || 'Out of service'),
+    resno: 0, rental_days: 0,
+    code: SERVICE.code, key: SERVICE.key, oneway: false, block_id: b.id
+  });
+}
+
 for (const list of byCar.values()) list.sort((a, b) => a.pickup - b.pickup);
 
 function wanted(b) {
@@ -151,7 +175,9 @@ function wanted(b) {
 }
 
 function row(v) {
-  const all = carByFleetno.has(v.fleetno) ? (byCar.get(carByFleetno.get(v.fleetno)) || []) : [];
+  const rcm = carByFleetno.has(v.fleetno) ? (byCar.get(carByFleetno.get(v.fleetno)) || []) : [];
+  const svc = serviceByFleetno.get(String(v.fleetno).toUpperCase()) || [];
+  const all = rcm.concat(svc).sort((a, b) => a.pickup - b.pickup);
   const drawn = all.filter(wanted);
   const state = [], where = [];
   for (let d = 0; d < days; d++) {
@@ -169,7 +195,7 @@ function row(v) {
        block, never just the drawn ones: hiding maintenance on screen must not
        teleport a van. */
     let last = null;
-    for (const x of all) if (x.dropoff <= a && (!last || x.dropoff > last.dropoff)) last = x;
+    for (const x of rcm) if (x.dropoff <= a && (!last || x.dropoff > last.dropoff)) last = x;
     const at = last && last.dropoff_locid ? last.dropoff_locid : v.locid;
     const l = locById(at);
     where.push(l ? l.mark : '-');
@@ -234,8 +260,8 @@ return [{
       to: dayStr(end - DAY),
       days,
       dates,
-      types: TYPES.map(t => ({ key: t.key, code: t.code, label: t.label })),
-      legend: { F: 'Free', R: 'Reservation', H: 'Hired', M: 'Maintenance, non revenue', T: 'Returned', X: 'Not on fleet' },
+      types: TYPES.concat([SERVICE]).map(t => ({ key: t.key, code: t.code, label: t.label })),
+      legend: { F: 'Free', R: 'Reservation', H: 'Hired', M: 'Maintenance, non revenue', T: 'Returned', S: 'Out of service', X: 'Not on fleet' },
       categories: CATS.map(c => ({ slug: c.slug, label: c.label })),
       branches: LOCS.map(l => ({ slug: l.slug, label: l.label, mark: l.mark, code: l.code })),
       filters: { branch: wantLoc ? wantLoc.slug : '', category: wantCat ? wantCat.slug : '', show, one_way_only: onlyOneWay, on_request_only: onlyOnRequest },
@@ -243,6 +269,7 @@ return [{
       totals,
       fleet_size: fleet.length,
       blocks: rawBlocks.length,
+      vehicle_blocks: vBlocks.length,
       blocks_rebuilt_at: rawBlocks.length ? rawBlocks[0].rebuilt_at : null,
       generated_at: new Date().toISOString()
     }

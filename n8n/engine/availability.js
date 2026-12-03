@@ -40,6 +40,17 @@ const HOUR = 3600000, DAY = 86400000;
 const body = $('Avail In').first().json.body || {};
 const fleetRes = $('Read Fleet').first().json || {};
 const rawBlocks = $('Read Blocks').all().map(i => i.json).filter(j => j && j.carid);
+/* Vans Ops has taken off sale from our side. While RCM is down nobody may block a
+   camper in RCM, because we cannot see it, so this is where that lives instead. */
+const vBlocks = $('Read Vehicle Blocks').all().map(i => i.json)
+  .filter(j => j && j.fleetno && j.active !== false)
+  .map(j => ({
+    fleetno: String(j.fleetno).trim().toUpperCase(),
+    from: toMs(String(j.from_iso || '').slice(0, 10)),
+    to: toMs(String(j.to_iso || '').slice(0, 10)),
+    reason: String(j.reason || 'out of service')
+  }))
+  .filter(j => j.from !== null && j.to !== null);
 
 const settings = {};
 for (const it of $('Read Settings').all()) {
@@ -152,6 +163,15 @@ function clash(v, start, end) {
   return null;
 }
 
+/* An out of service block covers whole days, so it runs to the end of its last day. */
+function outOfService(v, start, end) {
+  const key = String(v.fleetno).toUpperCase();
+  for (const b of vBlocks) {
+    if (b.fleetno === key && b.from < end && b.to + DAY > start) return b;
+  }
+  return null;
+}
+
 /* Where the van is when the hire starts: the drop-off branch of the last booking
    that ended before then. With no such booking the register's current branch is
    the best information there is, and Ops keeps that current. */
@@ -172,6 +192,8 @@ for (const cat of CATS) {
     if (v.categoryid !== cat.id) continue;
     const off = onFleet(v, pickup, dropoff);
     if (off) { if (explain) why.push({ fleetno: v.fleetno, reason: off }); continue; }
+    const oos = outOfService(v, pickup, dropoff);
+    if (oos) { if (explain) why.push({ fleetno: v.fleetno, reason: 'out of service: ' + oos.reason }); continue; }
     const c = clash(v, pickup, dropoff);
     if (c) {
       if (explain) {
@@ -232,6 +254,7 @@ return [{
       categories: out,
       fleet_size: fleet.length,
       blocks: rawBlocks.length,
+      vehicle_blocks: vBlocks.length,
       blocks_rebuilt_at: rebuiltAt,
       generated_at: new Date().toISOString()
     }
