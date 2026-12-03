@@ -1,10 +1,16 @@
 /* Availability sheet for the admin portal.
 
    One row per vehicle, one column per day. Each day carries two things: what the
-   van is doing (free, on hire, blocked, not on fleet) and which branch it is at,
-   replayed from its booking chain. The branch track is the point of the sheet:
-   it shows vans drifting between islands on one-way hires, which is what makes a
-   van that looks free on a calendar useless for an Auckland pick up. */
+   van is doing and which branch it is at, replayed from its booking chain. The
+   branch track is the point of the sheet: it shows vans drifting between islands
+   on one-way hires, which is what makes a van that looks free on a calendar
+   useless for an Auckland pick up.
+
+   The booking types mirror RCM's own booking sheet. Checked against the data
+   rather than assumed: restypeid 1 is a forward reservation (508 of 512 are in
+   the future), 2 is a hire in progress (all 105 were running at the time of the
+   check), 3 is a non-revenue block (all 629 flagged nonrevenue: SERVICE PRO,
+   AIRPARK, MAINTENANCE, GARAGE10) and 6 is a finished hire (2,263 of 2,266 past). */
 
 const CATS = [
   { slug: 'outrider', id: 6, label: 'Outrider' },
@@ -17,9 +23,22 @@ const LOCS = [
   { slug: 'christchurch', id: 7, label: 'Christchurch', mark: 'C' },
   { slug: 'queenstown', id: 8, label: 'Queenstown', mark: 'Q' }
 ];
+/* Cell codes. The page fixes a colour to each and never changes it between
+   light and dark, so the sheet reads the same whatever theme is on. */
+const TYPES = [
+  { key: 'reservation', code: 'R', restypeid: 1, label: 'Reservation' },
+  { key: 'hired', code: 'H', restypeid: 2, label: 'Hired' },
+  { key: 'maintenance', code: 'M', restypeid: 3, label: 'Maintenance, non revenue' },
+  { key: 'returned', code: 'T', restypeid: 6, label: 'Returned' }
+];
+/* When more than one block lands on a day, the one furthest down this list wins,
+   so a hire in progress is never hidden behind a finished one. */
+const PRECEDENCE = ['T', 'M', 'R', 'H'];
+
 const catBySlug = s => CATS.find(c => c.slug === String(s || '').toLowerCase());
 const locBySlug = s => LOCS.find(l => l.slug === String(s || '').toLowerCase());
 const locById = id => LOCS.find(l => l.id === Number(id));
+const typeByRes = id => TYPES.find(t => t.restypeid === Number(id));
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/;
 function toMs(s) {
@@ -29,29 +48,47 @@ function toMs(s) {
 }
 const DAY = 86400000;
 const dayStr = ms => new Date(ms).toISOString().slice(0, 10);
+const bad = (code, error) => [{ json: { httpStatus: 400, response: { ok: false, status: 'ERR', code, error } } }];
 
 const body = $('Sheet Request').first().json.body || {};
 const fleetRes = $('Read Fleet').first().json || {};
 const rawBlocks = $('Read Blocks').all().map(i => i.json).filter(j => j && j.carid);
 
+/* Window. RCM's sheet takes a From and a To, so this does too; start plus days
+   still works for anything already calling it that way. */
 const todayMs = Math.floor(Date.now() / DAY) * DAY;
-let start = toMs(body.start);
+let start = toMs(body.from || body.start);
 if (start === null) start = todayMs;
 start = Math.floor(start / DAY) * DAY;
 
-let days = Number(body.days);
-if (!Number.isFinite(days)) days = 30;
-days = Math.max(1, Math.min(120, Math.round(days)));
+let days;
+const toMsVal = toMs(body.to);
+if (toMsVal !== null) {
+  days = Math.round((Math.floor(toMsVal / DAY) * DAY - start) / DAY) + 1;
+  if (days < 1) return bad('BAD_WINDOW', 'the To date must not be before the From date');
+} else {
+  days = Number(body.days);
+  if (!Number.isFinite(days)) days = 30;
+  days = Math.round(days);
+}
+if (days > 180) return bad('TOO_LONG', 'the sheet covers at most 180 days at a time');
+days = Math.max(1, days);
 const end = start + days * DAY;
 
 const wantCat = body.category ? catBySlug(body.category) : null;
-if (body.category && !wantCat) {
-  return [{ json: { httpStatus: 400, response: { ok: false, status: 'ERR', code: 'BAD_CATEGORY', error: 'unknown category' } } }];
-}
+if (body.category && !wantCat) return bad('BAD_CATEGORY', 'unknown category');
 const wantLoc = body.branch ? locBySlug(body.branch) : null;
-if (body.branch && !wantLoc) {
-  return [{ json: { httpStatus: 400, response: { ok: false, status: 'ERR', code: 'BAD_BRANCH', error: 'unknown branch' } } }];
+if (body.branch && !wantLoc) return bad('BAD_BRANCH', 'unknown branch');
+
+/* Which booking types to draw. Leaving one out does not delete it, it just stops
+   it covering the day, exactly as unticking a box on RCM's sheet does. */
+const show = {};
+for (const t of TYPES) {
+  const v = (body.show || {})[t.key];
+  show[t.key] = v === undefined ? true : v === true;
 }
+const onlyOneWay = body.one_way_only === true;
+const onlyOnRequest = body.on_request_only === true;
 
 /* Supply */
 const recs = fleetRes.records || fleetRes.data || [];
@@ -80,6 +117,7 @@ const carByFleetno = new Map();
 for (const b of rawBlocks) {
   const key = Number(b.carid);
   if (!byCar.has(key)) byCar.set(key, []);
+  const t = typeByRes(b.restypeid);
   byCar.get(key).push({
     pickup: toMs(b.pickup_iso),
     dropoff: toMs(b.dropoff_iso),
@@ -87,15 +125,30 @@ for (const b of rawBlocks) {
     dropoff_iso: b.dropoff_iso,
     pickup_locid: Number(b.pickup_locid) || 0,
     dropoff_locid: Number(b.dropoff_locid) || 0,
-    nonrevenue: !!b.nonrevenue
+    nonrevenue: !!b.nonrevenue,
+    closed: !!b.closed,
+    onrequest: !!b.onrequest,
+    hirer: String(b.hirer || '').trim(),
+    code: t ? t.code : 'R',
+    key: t ? t.key : 'reservation',
+    /* RCM also carries a one-way flag, but it is set on 155 same-branch bookings
+       as well, so the branches themselves are the honest test. */
+    oneway: Number(b.pickup_locid) !== Number(b.dropoff_locid)
   });
   if (b.fleetno) carByFleetno.set(String(b.fleetno).trim(), key);
 }
 for (const list of byCar.values()) list.sort((a, b) => a.pickup - b.pickup);
 
-/* Day states: F free, H on hire, B blocked (non revenue), X not on fleet. */
+function wanted(b) {
+  if (!show[b.key]) return false;
+  if (onlyOneWay && !b.oneway) return false;
+  if (onlyOnRequest && !b.onrequest) return false;
+  return true;
+}
+
 function row(v) {
-  const list = carByFleetno.has(v.fleetno) ? (byCar.get(carByFleetno.get(v.fleetno)) || []) : [];
+  const all = carByFleetno.has(v.fleetno) ? (byCar.get(carByFleetno.get(v.fleetno)) || []) : [];
+  const drawn = all.filter(wanted);
   const state = [], where = [];
   for (let d = 0; d < days; d++) {
     const a = start + d * DAY, b = a + DAY;
@@ -103,31 +156,34 @@ function row(v) {
       state.push('X'); where.push('-');
       continue;
     }
-    const hit = list.find(x => x.pickup < b && x.dropoff > a);
-    state.push(hit ? (hit.nonrevenue ? 'B' : 'H') : 'F');
-    /* Where the van sits at the start of that day. */
+    let best = '';
+    for (const x of drawn) {
+      if (x.pickup < b && x.dropoff > a && PRECEDENCE.indexOf(x.code) > PRECEDENCE.indexOf(best)) best = x.code;
+    }
+    state.push(best || 'F');
+    /* Where the van sits at the start of that day. Position always uses every
+       block, never just the drawn ones: hiding maintenance on screen must not
+       teleport a van. */
     let last = null;
-    for (const x of list) if (x.dropoff <= a && (!last || x.dropoff > last.dropoff)) last = x;
+    for (const x of all) if (x.dropoff <= a && (!last || x.dropoff > last.dropoff)) last = x;
     const at = last && last.dropoff_locid ? last.dropoff_locid : v.locid;
     const l = locById(at);
     where.push(l ? l.mark : '-');
   }
-  /* Spans give the sheet something to show on hover without sending a cell per booking. */
-  const spans = list
+  const spans = drawn
     .filter(x => x.pickup < end && x.dropoff > start)
     .map(x => ({
-      from: x.pickup_iso,
-      to: x.dropoff_iso,
-      kind: x.nonrevenue ? 'blocked' : 'hire',
+      from: x.pickup_iso, to: x.dropoff_iso, code: x.code, hirer: x.hirer,
+      closed: x.closed, onrequest: x.onrequest,
       route: (locById(x.pickup_locid) || { mark: '?' }).mark + '>' + (locById(x.dropoff_locid) || { mark: '?' }).mark
     }));
-  const free = state.filter(s => s === 'F').length;
   return {
     fleetno: v.fleetno, rego: v.rego, make_model: v.make_model,
     category: v.category, category_label: v.category_label,
     branch: v.branch, bookable: v.bookable,
     state: state.join(''), where: where.join(''),
-    free_days: free, spans
+    free_days: state.filter(s => s === 'F').length,
+    spans
   };
 }
 
@@ -135,31 +191,28 @@ const rows = [];
 for (const v of fleet) {
   if (wantCat && v.categoryid !== wantCat.id) continue;
   const r = row(v);
-  /* Filtering by branch means "sitting at that branch at some point in the window",
-     not "registered there": a van's home branch tells you nothing about where it is. */
+  /* Branch filter means "sitting at that branch at some point in the window",
+     not "registered there": a home branch tells you nothing about where a van is. */
   if (wantLoc && !r.where.includes(wantLoc.mark)) continue;
+  if ((onlyOneWay || onlyOnRequest) && !r.spans.length) continue;
   rows.push(r);
 }
-/* Group by category, then by fleet number. Concatenating the two before comparing
-   would interleave Explorer and Explorer Neo, because 'N' sorts before 'T'. */
 rows.sort((a, b) =>
   a.category_label.localeCompare(b.category_label) || a.fleetno.localeCompare(b.fleetno));
 
 const dates = [];
 for (let d = 0; d < days; d++) dates.push(dayStr(start + d * DAY));
 
-/* Per day totals, so the sheet can carry a free-vans line per branch. */
 const totals = dates.map((_, d) => {
-  const t = { free: 0, hire: 0, blocked: 0, off: 0, by_branch: { auckland: 0, christchurch: 0, queenstown: 0 } };
+  const t = { free: 0, busy: 0, off: 0, by_branch: { auckland: 0, christchurch: 0, queenstown: 0 } };
   for (const r of rows) {
     const s = r.state[d];
     if (s === 'F') {
       t.free++;
       const l = LOCS.find(x => x.mark === r.where[d]);
       if (l) t.by_branch[l.slug]++;
-    } else if (s === 'H') t.hire++;
-    else if (s === 'B') t.blocked++;
-    else t.off++;
+    } else if (s === 'X') t.off++;
+    else t.busy++;
   }
   return t;
 });
@@ -170,12 +223,15 @@ return [{
     response: {
       ok: true,
       status: 'OK',
-      start: dayStr(start),
+      from: dayStr(start),
+      to: dayStr(end - DAY),
       days,
       dates,
-      legend: { F: 'free', H: 'on hire', B: 'blocked', X: 'not on fleet', A: 'Auckland', C: 'Christchurch', Q: 'Queenstown' },
+      types: TYPES.map(t => ({ key: t.key, code: t.code, label: t.label })),
+      legend: { F: 'Free', R: 'Reservation', H: 'Hired', M: 'Maintenance, non revenue', T: 'Returned', X: 'Not on fleet' },
       categories: CATS.map(c => ({ slug: c.slug, label: c.label })),
       branches: LOCS.map(l => ({ slug: l.slug, label: l.label, mark: l.mark })),
+      filters: { branch: wantLoc ? wantLoc.slug : '', category: wantCat ? wantCat.slug : '', show, one_way_only: onlyOneWay, on_request_only: onlyOnRequest },
       vehicles: rows,
       totals,
       fleet_size: fleet.length,

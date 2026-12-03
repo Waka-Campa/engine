@@ -38,6 +38,15 @@ for (const r of rows) {
     pickup_locid: Number(r.pickup_locid) || 0,
     dropoff_locid: Number(r.dropoff_locid) || 0,
     nonrevenue: !!r.nonrevenue,
+    /* RCM's reservation type, which is what its own booking sheet colours by.
+       Checked against the data: 1 is a forward reservation (508 of 512 are in the
+       future), 2 is a hire in progress (all 105 are running right now), 3 is a
+       non-revenue block (all 629 are flagged nonrevenue: SERVICE PRO, AIRPARK,
+       MAINTENANCE, GARAGE10), and 6 is a finished hire (2,263 of 2,266 are past). */
+    restypeid: Number(r.restypeid) || 0,
+    closed: !!r.closed,
+    onrequest: !!r.onrequest,
+    hirer: String(r.lastname || '').trim(),
     source: 'rcm',
     rebuilt_at: stamp
   });
