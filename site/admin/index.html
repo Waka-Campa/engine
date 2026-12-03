@@ -125,42 +125,64 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 }
 /* The paper should be exactly as wide as the grid, not the whole card, or a short
    date range leaves a slab of empty white. */
+/* The grid is laid out the way RCM's booking sheet is: one row per van, a bar per
+   booking running across the days it covers with the hirer written inside it, and
+   the free gaps between bars showing where the van is sitting. Ops reads RCM's
+   sheet all day, so the shape is theirs; the styling is ours. */
 .sheet-wrap {
-  overflow:auto; max-height:70vh; border:1px solid var(--sh-line); border-radius:var(--radius);
-  background:var(--sh-paper); color:var(--sh-ink);
-  width:max-content; max-width:100%;
+  overflow:auto; max-height:72vh; border:1px solid var(--sh-line); border-radius:var(--radius);
+  background:var(--sh-paper); color:var(--sh-ink); position:relative;
+  font-size:11px; font-variant-numeric:tabular-nums;
+  /* The width is set to the grid's own width in script; this keeps a long range,
+     or a phone, from pushing the page sideways. */
+  max-width:100%;
 }
-table.sheet { border-collapse:separate; border-spacing:0; font-size:11px; font-variant-numeric:tabular-nums; color:var(--sh-ink); }
-table.sheet th, table.sheet td { padding:0; margin:0; }
-table.sheet th.van {
-  position:sticky; left:0; z-index:3; background:var(--sh-paper); color:var(--sh-ink);
-  text-align:left; padding:4px 8px; white-space:nowrap; font-weight:600; font-size:12px;
-  border-right:1px solid var(--sh-line); border-bottom:1px solid var(--sh-line); min-width:138px;
+.sh-inner { position:relative; }
+.sh-row { display:flex; align-items:stretch; border-bottom:1px solid var(--sh-line); }
+.sh-label {
+  position:sticky; left:0; z-index:3; flex:0 0 auto; background:var(--sh-paper);
+  border-right:1px solid var(--sh-line); padding:4px 8px; line-height:1.25;
 }
-table.sheet th.van .rego { color:#6b7684; font-weight:500; }
-table.sheet thead th.van { z-index:5; background:var(--sh-head); }
-table.sheet thead th { position:sticky; top:0; z-index:2; background:var(--sh-head); border-bottom:1px solid var(--sh-line); }
-table.sheet th.day { width:22px; min-width:22px; font-weight:500; color:#5a6673; padding:3px 0; text-align:center; line-height:1.25; }
-table.sheet th.day .mon { display:block; font-size:9px; text-transform:uppercase; letter-spacing:.04em; }
-table.sheet th.day.wknd { color:var(--sh-ink); background:#e4eaf0; }
-table.sheet td.cell {
-  width:22px; min-width:22px; height:20px; text-align:center; color:var(--sh-ink);
-  border-right:1px solid var(--sh-line); border-bottom:1px solid var(--sh-line);
+.sh-label .fno { font-weight:700; }
+.sh-label .mark { color:#5a6673; font-weight:600; }
+.sh-label .sub { display:block; color:#6b7684; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sh-head { position:sticky; top:0; z-index:4; background:var(--sh-head); border-bottom:1px solid var(--sh-line); }
+.sh-head .sh-label { background:var(--sh-head); z-index:5; display:flex; align-items:flex-end; font-weight:700; }
+.sh-days { display:flex; }
+.sh-day {
+  flex:0 0 auto; text-align:center; color:#5a6673; padding:3px 0; line-height:1.2;
+  border-right:1px solid var(--sh-line);
 }
-td.cell.s-F { background:var(--sh-free); color:#9aa4b2; }
-td.cell.s-F.wknd { background:var(--sh-wknd); }
-td.cell.s-R { background:var(--sh-res); font-weight:600; }
-td.cell.s-H { background:var(--sh-hire); font-weight:600; }
-td.cell.s-M { background:var(--sh-maint); font-style:italic; }
-td.cell.s-T { background:var(--sh-ret); }
-td.cell.s-X { background:repeating-linear-gradient(45deg, var(--sh-off), var(--sh-off) 3px, #cfd6de 3px, #cfd6de 4px); color:transparent; }
-td.cell.today { box-shadow:inset 2px 0 0 #d9342b; }
-tr.grp th {
-  background:var(--sh-head); font-size:11px; text-transform:uppercase; letter-spacing:.05em;
-  color:#5a6673; padding:4px 8px; text-align:left; position:sticky; left:0; z-index:3;
-  border-bottom:1px solid var(--sh-line);
+.sh-day .dow { display:block; font-size:9px; text-transform:uppercase; letter-spacing:.03em; }
+.sh-day .mon { display:block; font-size:9px; text-transform:uppercase; color:#8b97a5; }
+.sh-day.wknd { background:#e4eaf0; color:var(--sh-ink); }
+.sh-track { position:relative; flex:0 0 auto; }
+.sh-cell { position:absolute; top:0; bottom:0; border-right:1px solid var(--sh-line); text-align:center; color:#b4bcc6; }
+.sh-cell.wknd { background:var(--sh-wknd); }
+.sh-cell.off { background:repeating-linear-gradient(45deg, var(--sh-off), var(--sh-off) 3px, #cfd6de 3px, #cfd6de 4px); }
+.sh-cell span { display:block; padding-top:4px; font-size:10px; }
+.bar {
+  position:absolute; top:2px; bottom:2px; border-radius:3px; overflow:hidden;
+  display:flex; align-items:center; padding:0 5px; white-space:nowrap;
+  color:var(--sh-ink); border:1px solid rgba(0,0,0,.18); cursor:default;
 }
-tr.tot td, tr.tot th { background:var(--sh-head); font-weight:700; color:var(--sh-ink); border-top:2px solid #8b97a5; }
+.bar.b-R { background:var(--sh-res); }
+.bar.b-H { background:var(--sh-hire); }
+.bar.b-M { background:var(--sh-maint); font-style:italic; }
+.bar.b-T { background:var(--sh-ret); }
+.bar .who { font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+.bar .back { margin-left:6px; color:rgba(0,0,0,.62); overflow:hidden; text-overflow:ellipsis; }
+.bar.narrow { padding:0 2px; }
+/* Today sits as one red rule straight down the sheet, as RCM draws it. */
+.sh-today { position:absolute; top:0; bottom:0; width:2px; background:#d9342b; z-index:2; pointer-events:none; }
+.sh-grp {
+  position:sticky; left:0; z-index:3; background:var(--sh-head); color:#5a6673;
+  font-size:11px; text-transform:uppercase; letter-spacing:.05em; font-weight:700;
+  padding:4px 8px; border-bottom:1px solid var(--sh-line);
+}
+.sh-row.tot { background:var(--sh-head); border-top:2px solid #8b97a5; font-weight:700; }
+.sh-row.tot .sh-label { background:var(--sh-head); }
+.sh-row.tot .sh-cell { color:var(--sh-ink); }
 .legend { display:flex; flex-wrap:wrap; gap:14px 18px; align-items:center; font-size:12px; color:var(--muted); margin:12px 0 0; }
 .legend .sw { display:inline-block; width:16px; height:14px; border:1px solid var(--sh-line); vertical-align:-3px; margin-right:6px; }
 .sw.s-F { background:var(--sh-free); } .sw.s-R { background:var(--sh-res); }
@@ -212,7 +234,7 @@ tr.tot td, tr.tot th { background:var(--sh-head); font-weight:700; color:var(--s
       <div class="head">
         <div>
           <h2>Availability sheet</h2>
-          <p class="muted small" style="margin:0">Every vehicle, day by day. The letter in each cell is the branch the van is at, worked out from its own chain of bookings, so a one-way hire shows the van moving across the sheet. The grid keeps its own fixed colours in both light and dark.</p>
+          <p class="muted small" style="margin:0">One row per vehicle, one bar per booking, laid out the way Rental Car Manager's own sheet is. In the gaps between bars the letter is the branch the van is sitting at, worked out from its chain of bookings, so a one-way hire shows the van moving down the country. The grid keeps its own fixed colours in both light and dark.</p>
         </div>
         <div class="stat">
           <div><div class="k">Vehicles</div><div class="v" id="shVans">—</div></div>
@@ -238,7 +260,7 @@ tr.tot td, tr.tot th { background:var(--sh-head); font-weight:700; color:var(--s
         <label><input type="checkbox" id="tgOnRequest"><span>On request only</span></label>
       </div>
 
-      <div class="sheet-wrap"><table class="sheet"><thead id="shHead"></thead><tbody id="shBody"></tbody></table></div>
+      <div class="sheet-wrap" id="shWrap"><div class="sh-inner" id="shInner"></div></div>
 
       <p class="legend">
         <span><span class="sw s-F"></span>Free</span>
@@ -460,7 +482,7 @@ tr.tot td, tr.tot th { background:var(--sh-head); font-weight:700; color:var(--s
       showErr('sheetErr', 'The To date is before the From date.');
       return;
     }
-    $('shBody').innerHTML = '<tr><td class="muted" style="padding:10px">Loading…</td></tr>';
+    $('shInner').innerHTML = '<p class="muted" style="padding:12px">Loading…</p>';
     call('admin-sheet', {
       token: token,
       from: $('shFrom').value,
@@ -478,7 +500,7 @@ tr.tot td, tr.tot th { background:var(--sh-head); font-weight:700; color:var(--s
     }).then(function (d) {
       if (!d || d.ok !== true) {
         showErr('sheetErr', (d && d.error) || 'Could not load the sheet.');
-        $('shBody').innerHTML = ''; $('shHead').innerHTML = '';
+        $('shInner').innerHTML = '';
         return;
       }
       if (!sheetFilled) {
@@ -492,20 +514,24 @@ tr.tot td, tr.tot th { background:var(--sh-head); font-weight:700; color:var(--s
       }
       renderSheet(d);
     }).catch(function (err) {
-      showErr('sheetErr', err.message); $('shBody').innerHTML = ''; $('shHead').innerHTML = '';
+      showErr('sheetErr', err.message); $('shInner').innerHTML = '';
     });
   }
 
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var LABEL_W = 150;
 
-  /* Which booking covers a given day on a given van, for the hover text. */
-  function spanOn(v, iso) {
-    var day = iso + 'T00:00', next = iso + 'T23:59';
-    for (var i = 0; i < v.spans.length; i++) {
-      var s = v.spans[i];
-      if (s.from <= next && s.to >= day) return s;
-    }
-    return null;
+  function dowOf(iso) { return new Date(iso + 'T00:00:00Z').getUTCDay(); }
+  function isWknd(iso) { var d = dowOf(iso); return d === 0 || d === 6; }
+
+  /* Columns get narrower as the range gets longer, the way RCM's sheet does, so a
+     fortnight is readable and a quarter still fits on screen. */
+  function colWidth(days) {
+    if (days <= 21) return 54;
+    if (days <= 45) return 38;
+    if (days <= 90) return 24;
+    return 15;
   }
 
   function renderSheet(d) {
@@ -514,60 +540,90 @@ tr.tot td, tr.tot th { background:var(--sh-head); font-weight:700; color:var(--s
     $('shVans').textContent = vans.length;
     $('shFree').textContent = tot.length ? tot[0].free : '—';
 
-    /* Header: a month label only where the month turns over, so the strip stays readable. */
-    var head = '<tr><th class="van">Vehicle</th>';
-    var lastMon = '';
-    dates.forEach(function (iso) {
-      var p = iso.split('-'), mon = MON[Number(p[1]) - 1];
-      var dow = new Date(iso + 'T00:00:00Z').getUTCDay();
-      var wknd = (dow === 0 || dow === 6) ? ' wknd' : '';
-      head += '<th class="day' + wknd + '" title="' + iso + '">' +
-        '<span class="mon">' + (mon !== lastMon ? mon : '&nbsp;') + '</span>' + Number(p[2]) + '</th>';
-      lastMon = mon;
-    });
-    head += '</tr>';
-    $('shHead').innerHTML = head;
-
     if (!vans.length) {
-      $('shBody').innerHTML = '<tr><td class="muted" style="padding:10px">No vehicles match those filters.</td></tr>';
+      $('shInner').innerHTML = '<p class="muted" style="padding:12px">No vehicles match those filters.</p>';
       $('shNote').textContent = '';
       return;
     }
 
-    var html = '', group = '';
+    var n = dates.length, cw = colWidth(n), trackW = n * cw;
+    var dayIndex = {};
+    for (var i = 0; i < n; i++) dayIndex[dates[i]] = i;
+
+    /* Header: month on the turn, weekday above the date, as on RCM's sheet. */
+    var html = '<div class="sh-row sh-head"><div class="sh-label" style="width:' + LABEL_W + 'px">Vehicle</div><div class="sh-days">';
+    var lastMon = '';
+    for (i = 0; i < n; i++) {
+      var iso = dates[i], p = iso.split('-'), mon = MON[Number(p[1]) - 1];
+      html += '<div class="sh-day' + (isWknd(iso) ? ' wknd' : '') + '" style="width:' + cw + 'px" title="' + iso + '">' +
+        '<span class="mon">' + (mon !== lastMon ? mon : '&nbsp;') + '</span>' +
+        (cw >= 24 ? '<span class="dow">' + DOW[dowOf(iso)].charAt(0) + (cw >= 38 ? DOW[dowOf(iso)].slice(1) : '') + '</span>' : '') +
+        Number(p[2]) + '</div>';
+      lastMon = mon;
+    }
+    html += '</div></div>';
+
+    var group = '';
     vans.forEach(function (v) {
       if (v.category_label !== group) {
         group = v.category_label;
-        html += '<tr class="grp"><th colspan="' + (dates.length + 1) + '">' + esc(group) + '</th></tr>';
+        html += '<div class="sh-grp" style="width:' + (LABEL_W + trackW) + 'px">' + esc(group) + '</div>';
       }
-      html += '<tr><th class="van" title="' + esc(v.rego + ' ' + v.make_model) + '">' +
-        esc(v.fleetno) + ' <span class="rego">' + esc(v.rego) + '</span></th>';
-      for (var i = 0; i < dates.length; i++) {
-        var s = v.state[i], w = v.where[i];
-        var dow = new Date(dates[i] + 'T00:00:00Z').getUTCDay();
-        var cls = ((dow === 0 || dow === 6) ? ' wknd' : '') + (dates[i] === today ? ' today' : '');
-        /* Hovering a booked day should say who has it, not just that it is taken. */
-        var tip = v.fleetno + '  ' + dates[i] + '  ' + (d.legend[s] || '');
-        if (s !== 'F' && s !== 'X') {
-          var hit = spanOn(v, dates[i]);
-          if (hit) {
-            tip += '\n' + (hit.hirer || 'no name') + '  ' + hit.route +
-              '\n' + hit.from.replace('T', ' ') + ' to ' + hit.to.replace('T', ' ') +
-              (hit.onrequest ? '\non request' : '') + (hit.closed ? '\nclosed' : '');
-          }
+
+      html += '<div class="sh-row"><div class="sh-label" style="width:' + LABEL_W + 'px">' +
+        '<span class="fno">' + esc(v.fleetno) + '</span> <span class="mark">' + esc(v.where.charAt(0)) + '</span>' +
+        '<span class="sub">' + esc(v.make_model || v.rego) + '</span></div>' +
+        '<div class="sh-track" style="width:' + trackW + 'px">';
+
+      /* Background first: weekends, days the van is not on fleet, and the branch
+         letter on every free day, which is the thing RCM's sheet cannot tell you. */
+      for (i = 0; i < n; i++) {
+        var s = v.state[i], cls = 'sh-cell' + (isWknd(dates[i]) ? ' wknd' : '') + (s === 'X' ? ' off' : '');
+        html += '<div class="' + cls + '" style="left:' + (i * cw) + 'px;width:' + cw + 'px">' +
+          (s === 'F' && cw >= 20 ? '<span>' + esc(v.where.charAt(i)) + '</span>' : '') + '</div>';
+      }
+
+      /* Then one bar per booking, drawn from its pick up day to its drop off day. */
+      (v.spans || []).forEach(function (sp) {
+        var a = dayIndex[sp.from.slice(0, 10)], b = dayIndex[sp.to.slice(0, 10)];
+        if (a === undefined) a = sp.from.slice(0, 10) < dates[0] ? 0 : null;
+        if (b === undefined) b = sp.to.slice(0, 10) > dates[n - 1] ? n - 1 : null;
+        if (a === null || b === null || b < a) return;
+        var w = (b - a + 1) * cw - 2;
+        var back = sp.route && sp.route.length === 3 ? 'back ' + sp.route.charAt(2) : '';
+        var tip = (sp.hirer || 'no name') + '\n' + (d.legend[sp.code] || '') + '  ' + sp.route +
+          '\n' + sp.from.replace('T', ' ') + ' to ' + sp.to.replace('T', ' ') +
+          (sp.onrequest ? '\non request' : '') + (sp.closed ? '\nclosed' : '');
+        html += '<div class="bar b-' + sp.code + (w < 54 ? ' narrow' : '') + '" title="' + esc(tip) + '"' +
+          ' style="left:' + (a * cw + 1) + 'px;width:' + w + 'px">';
+        if (w >= 46) {
+          html += '<span class="who">' + esc(sp.hirer || '—') + '</span>';
+          if (w >= 120 && back) html += '<span class="back">' + esc(back) + '</span>';
         }
-        html += '<td class="cell s-' + s + cls + '" title="' + esc(tip) + '">' +
-          (s === 'X' ? '' : esc(w)) + '</td>';
-      }
-      html += '</tr>';
+        html += '</div>';
+      });
+
+      html += '</div></div>';
     });
 
     /* Free vans per day along the bottom, which is the number Ops actually reads. */
-    html += '<tr class="tot"><th class="van">Free</th>';
-    tot.forEach(function (t) { html += '<td class="cell">' + t.free + '</td>'; });
-    html += '</tr>';
+    html += '<div class="sh-row tot"><div class="sh-label" style="width:' + LABEL_W + 'px">Free</div>' +
+      '<div class="sh-track" style="width:' + trackW + 'px;height:20px">';
+    for (i = 0; i < n; i++) {
+      html += '<div class="sh-cell' + (isWknd(dates[i]) ? ' wknd' : '') + '" style="left:' + (i * cw) + 'px;width:' + cw + 'px">' +
+        '<span>' + tot[i].free + '</span></div>';
+    }
+    html += '</div></div>';
 
-    $('shBody').innerHTML = html;
+    /* One red rule down the whole sheet for today, if today is in view. */
+    if (dayIndex[today] !== undefined) {
+      html += '<div class="sh-today" style="left:' + (LABEL_W + dayIndex[today] * cw) + 'px"></div>';
+    }
+
+    $('shInner').innerHTML = html;
+    $('shInner').style.width = (LABEL_W + trackW) + 'px';
+    /* Keep the paper exactly as wide as the grid, up to the width of the card. */
+    $('shWrap').style.width = (LABEL_W + trackW + 2) + 'px';
 
     var when = d.blocks_rebuilt_at ? d.blocks_rebuilt_at.replace('T', ' ').slice(0, 16) + ' UTC' : 'unknown';
     $('shNote').textContent = 'Built from ' + d.blocks + ' bookings and ' + d.fleet_size +
