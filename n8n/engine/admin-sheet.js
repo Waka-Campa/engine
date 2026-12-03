@@ -237,7 +237,7 @@ return [{
       types: TYPES.map(t => ({ key: t.key, code: t.code, label: t.label })),
       legend: { F: 'Free', R: 'Reservation', H: 'Hired', M: 'Maintenance, non revenue', T: 'Returned', X: 'Not on fleet' },
       categories: CATS.map(c => ({ slug: c.slug, label: c.label })),
-      branches: LOCS.map(l => ({ slug: l.slug, label: l.label, mark: l.mark })),
+      branches: LOCS.map(l => ({ slug: l.slug, label: l.label, mark: l.mark, code: l.code })),
       filters: { branch: wantLoc ? wantLoc.slug : '', category: wantCat ? wantCat.slug : '', show, one_way_only: onlyOneWay, on_request_only: onlyOnRequest },
       vehicles: rows,
       totals,
