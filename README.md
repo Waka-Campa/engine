@@ -40,10 +40,10 @@ GitHub Pages publishes the whole `site/` folder, so each page has its own path:
 
 | Path | Page | Backing workflow |
 | --- | --- | --- |
-| `/` | Index of the three pages | none |
+| `/` | Index of the four pages | none |
 | `/agents/` | Agent portal | `Agent API` |
 | `/booking/` | Public booking page | `Web Quote Intake` -> `/webhook/quote-intake` |
-| `/admin/` | Admin: rates and rules | `Admin API - *` -> `/webhook/admin-*` |
+| `/admin/` | Admin: availability sheet, rates and rules | `Admin API - *` -> `/webhook/admin-*` |
 | `/grooming/` | Grooming jobs, pre-hire form, evidence | `Groomer API`, `Pre-hire Evidence`, `Pre-hire Photo Upload` |
 
 The booking page is also served straight from n8n at `/webhook/quote` as a stopgap. That copy works,
@@ -75,8 +75,9 @@ Exported through the browser during the December 2026 RCM API outage, into n8n d
 
 | Table | Rows | Source |
 | --- | --- | --- |
-| `rcm_fleet` | 123 (90 real, the rest RCM's overbooking placeholders) | booking sheet `loadcardata.ashx` |
-| `rcm_bookings` | 426 forward-looking bookings, maintenance blocks included | booking sheet `loadcardata.ashx` |
+| `rcm_fleet` | 123 (90 real, the rest RCM's overbooking placeholders) | booking sheet `loadcardata.ashx`, `mode=availability`. Superseded as the supply list by the GHL fleet register, which has all 92 |
+| `rcm_bookings` | 3,512 rows across three capture batches, 2022 to 2027, maintenance blocks included | booking sheet `loadcardata.ashx` |
+| `wc_blocks` | 717 engine-shaped blocks: the last 45 days plus everything forward, deduped | rebuilt from `rcm_bookings` |
 | `rcm_rates` | 346 retail daily rates by category, branch and season | Rates Export report |
 | `wc_rate_overrides` | our own rate edits, keyed by category, branch, season **and season start** | admin portal |
 | `wc_settings` | on-request thresholds | admin portal |
@@ -85,6 +86,54 @@ Two traps worth remembering. Season names repeat year to year (`11-31 January` e
 $269 and 2027 at $309), so anything keyed on the season name alone will apply one year's price to
 another. And RCM writes `reservationno: 0` on a whole class of bookings, so a booking is not
 uniquely identified by its reservation number.
+
+## The availability engine
+
+Built during the December 2026 RCM outage so Waka Campa can answer "what is free" without
+RCM's API. Sources live in `n8n/engine/`; the `gen-*.py` scripts wrap them into n8n Workflow
+SDK code. Edit the `.js` files, never the nodes.
+
+| Endpoint | Workflow | What it does |
+| --- | --- | --- |
+| `POST /webhook/availability` | `WC Availability` | Free vehicles per category for a branch and date range. Public, CORS-limited to the site origins |
+| `POST /webhook/admin-sheet` | `Admin API - Availability Sheet` | One row per vehicle, one column per day, with the branch each van sits at. Admin token required |
+| `POST /webhook/wc-blocks-rebuild` | `WC Blocks Rebuild` | Rebuilds `wc_blocks` from the raw booking export |
+| `POST /webhook/wc-fleet-dump` | `WC Fleet Dump` | Read-only dump of the GHL fleet register, shared-secret guarded |
+
+**Supply** is the GHL custom object `custom_objects.vehicle_fleets`, which Ops maintains by hand.
+**Demand** is `wc_blocks`. A van is offered only when it is on fleet for the whole window,
+unbooked across it, and its own chain of bookings leaves it at the pick-up branch that day.
+
+The chain is the part that matters. Around a third of hires are one-way, so a van that is free
+on a calendar is regularly in the wrong island. Replayed against 2,546 real bookings that had
+prior history, the chain put the van at the right branch 2,538 times (99.69%); the 8 misses are
+repositions RCM recorded no booking for.
+
+Rules the engine enforces, all overridable from `wc_settings`:
+
+| Rule | Default | Why |
+| --- | --- | --- |
+| `min_hire_days` | 1 | Brix |
+| `pickup_cutoff_hours` | 24 | Brix |
+| `turnaround_hours` | 0 | What RCM actually does: the shortest gap between two hires on one van in five years was 12 minutes |
+| `onrequest_lead_days`, `onrequest_hire_days` | from the admin portal | Flag an enquiry as on request rather than refusing it |
+
+One-way hires are allowed. Category substitution is not: the pools are separate.
+
+### Things that will bite you
+
+- `reservationno` is `0` on a whole class of RCM bookings, so it is not a key. A booking is
+  identified by the van plus its exact window.
+- `mode=availability` on the booking sheet feed is **not** a complete supply list. It returns 90
+  vehicles and hides T224 and T159, and pads with 33 virtual placeholders. `mode=reservations`
+  returns all 92 real vehicles and the full booking history back to 2022.
+- `locationoriginalid` is Auckland for every vehicle. It is where the van was registered, not
+  where it is. `current_branch` in GHL, or the chain, is the real answer.
+- `responseCode` on a Respond to Webhook node belongs under `options`. Set at the top level it
+  is silently ignored and every response returns 200.
+- Code node bodies must be embedded as JSON string literals. A backtick template literal eats
+  the backslashes, which destroys every regex in the body and leaves a workflow that looks
+  correct and rejects everything.
 
 ## Deploy the n8n workflow
 
