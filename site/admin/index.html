@@ -53,7 +53,14 @@ body::before { content:""; position:fixed; inset:0 0 auto; height:env(safe-area-
 .brand { display:flex; align-items:center; gap:10px; color:#fff; font-weight:700; letter-spacing:.02em; text-decoration:none; }
 .brand-mark { background:#fff; border-radius:8px; width:32px; height:32px; object-fit:contain; display:block; }
 .brand-name em { font-style:normal; color:#a3a3a3; font-weight:500; }
-.nav { display:flex; gap:4px; }
+.nav { display:flex; gap:4px; flex-wrap:wrap; }
+/* Three tabs no longer fit beside the brand on a phone, so the bar wraps onto a
+   second line rather than pushing Sign out off the screen. */
+@media (max-width:560px) {
+  .topbar-inner { flex-wrap:wrap; gap:10px; }
+  .nav { order:3; width:100%; }
+  .spacer { margin-left:auto; }
+}
 .nav button { background:none; border:0; color:#bdbdbd; padding:6px 12px; border-radius:8px; font:inherit; font-weight:500; cursor:pointer; }
 .nav button:hover { color:#fff; }
 .nav button.active { background:#fff; color:#000; }
@@ -100,6 +107,34 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:8px; font-size:14px; box-shadow:var(--shadow); z-index:20; }
 .setrow { display:grid; grid-template-columns:1fr 150px auto; gap:12px; align-items:end; }
 @media (max-width:620px){ .setrow{ grid-template-columns:1fr; } }
+
+/* ---- availability sheet ---- */
+.sheet-wrap { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:var(--radius); }
+table.sheet { border-collapse:separate; border-spacing:0; font-size:11px; font-variant-numeric:tabular-nums; }
+table.sheet th, table.sheet td { padding:0; margin:0; }
+table.sheet th.van {
+  position:sticky; left:0; z-index:3; background:var(--surface);
+  text-align:left; padding:4px 8px; white-space:nowrap; font-weight:600; font-size:12px;
+  border-right:1px solid var(--line); border-bottom:1px solid var(--line); min-width:132px;
+}
+table.sheet thead th.van { z-index:5; }
+table.sheet thead th { position:sticky; top:0; z-index:2; background:var(--surface); border-bottom:1px solid var(--line); }
+table.sheet th.day { width:22px; min-width:22px; font-weight:500; color:var(--muted); padding:3px 0; text-align:center; line-height:1.25; }
+table.sheet th.day .mon { display:block; font-size:9px; text-transform:uppercase; letter-spacing:.04em; }
+table.sheet th.day.wknd { color:var(--ink); }
+table.sheet td.cell { width:22px; min-width:22px; height:20px; text-align:center; border-right:1px solid var(--line); border-bottom:1px solid var(--line); color:var(--muted); }
+table.sheet td.cell.wknd { border-right-color:var(--ink); }
+td.cell.s-F { background:transparent; }
+td.cell.s-H { background:var(--ink); color:var(--bg); font-weight:600; }
+td.cell.s-B { background:var(--accent-soft); color:var(--muted); font-style:italic; }
+td.cell.s-X { background:repeating-linear-gradient(45deg, transparent, transparent 3px, var(--line) 3px, var(--line) 4px); color:transparent; }
+tr.grp th { background:var(--accent-soft); font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:4px 8px; text-align:left; position:sticky; left:0; z-index:3; }
+tr.tot td, tr.tot th { background:var(--surface); font-weight:600; color:var(--ink); border-top:2px solid var(--ink); }
+.legend { display:flex; flex-wrap:wrap; gap:14px; align-items:center; font-size:12px; color:var(--muted); margin:10px 0 0; }
+.legend .sw { display:inline-block; width:16px; height:14px; border:1px solid var(--line); vertical-align:-3px; margin-right:5px; }
+.sw.s-H { background:var(--ink); } .sw.s-B { background:var(--accent-soft); }
+.sw.s-X { background:repeating-linear-gradient(45deg, transparent, transparent 3px, var(--line) 3px, var(--line) 4px); }
+.sheet-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0; }
 </style>
 </head>
 <body>
@@ -111,7 +146,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <span class="brand-name">Waka Campa <em>Admin</em></span>
     </a>
     <nav class="nav" id="nav" hidden>
-      <button type="button" data-tab="rates" class="active">Rates</button>
+      <button type="button" data-tab="sheet" class="active">Availability</button>
+      <button type="button" data-tab="rates">Rates</button>
       <button type="button" data-tab="settings">Settings</button>
     </nav>
     <div class="spacer">
@@ -126,11 +162,54 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   <!-- Sign in -->
   <section id="loginView" class="card login">
     <h2>Sign in</h2>
-    <p class="muted small">This portal manages hire rates and the on-request rules. Ask Brix for the passcode.</p>
+    <p class="muted small">This portal shows the availability sheet and manages hire rates and the on-request rules. Ask Brix for the passcode.</p>
     <div id="loginErr" class="alert bad" hidden></div>
     <label class="fld" for="passcode">Passcode</label>
     <input type="password" id="passcode" autocomplete="current-password">
     <div style="margin-top:14px"><button class="btn" id="loginBtn" type="button">Sign in</button></div>
+  </section>
+
+  <!-- Availability sheet -->
+  <section id="sheetView" hidden>
+    <div class="card">
+      <div class="head">
+        <div>
+          <h2>Availability sheet</h2>
+          <p class="muted small" style="margin:0">Every vehicle, day by day. The letter in each cell is the branch the van is at, worked out from its own chain of bookings, so a one-way hire shows the van moving across the sheet.</p>
+        </div>
+        <div class="stat">
+          <div><div class="k">Vehicles</div><div class="v" id="shVans">—</div></div>
+          <div><div class="k">Free today</div><div class="v" id="shFree">—</div></div>
+        </div>
+      </div>
+
+      <div id="sheetErr" class="alert bad" hidden></div>
+
+      <div class="sheet-controls">
+        <div><label class="fld" for="shStart">From</label><input type="date" id="shStart"></div>
+        <div><label class="fld" for="shDays">Days</label>
+          <select id="shDays">
+            <option value="14">14 days</option>
+            <option value="30" selected>30 days</option>
+            <option value="60">60 days</option>
+            <option value="90">90 days</option>
+          </select>
+        </div>
+        <div><label class="fld" for="shBranch">Branch</label><select id="shBranch"><option value="">All branches</option></select></div>
+        <div><label class="fld" for="shCat">Category</label><select id="shCat"><option value="">All categories</option></select></div>
+      </div>
+
+      <div class="sheet-wrap"><table class="sheet"><thead id="shHead"></thead><tbody id="shBody"></tbody></table></div>
+
+      <p class="legend">
+        <span><span class="sw s-F"></span>Free</span>
+        <span><span class="sw s-H"></span>On hire</span>
+        <span><span class="sw s-B"></span>Blocked, not revenue</span>
+        <span><span class="sw s-X"></span>Not on fleet</span>
+        <span>A Auckland &middot; C Christchurch &middot; Q Queenstown</span>
+      </p>
+      <p class="muted small" id="shNote" style="margin-top:10px"></p>
+    </div>
   </section>
 
   <!-- Rates -->
@@ -267,7 +346,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     $('loginView').hidden = on;
     $('nav').hidden = !on;
     $('signout').hidden = !on;
-    if (!on) { $('ratesView').hidden = true; $('settingsView').hidden = true; }
+    if (!on) { $('sheetView').hidden = true; $('ratesView').hidden = true; $('settingsView').hidden = true; }
   }
   function signOut() {
     token = null;
@@ -292,7 +371,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         try { sessionStorage.setItem('wc_admin_token', token); } catch (e) {}
         $('passcode').value = '';
         signedIn(true);
-        openTab('rates');
+        openTab('sheet');
       })
       .catch(function (err) { $('loginBtn').disabled = false; showErr('loginErr', err.message); });
   }
@@ -305,10 +384,118 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     [].forEach.call(document.querySelectorAll('.nav button'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === name);
     });
+    $('sheetView').hidden = name !== 'sheet';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
+    if (name === 'sheet') loadSheet();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
+  }
+
+  /* ---------------- availability sheet ---------------- */
+  var sheetFilled = false;
+
+  function todayISO() {
+    var d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
+  ['shStart', 'shDays', 'shBranch', 'shCat'].forEach(function (id) {
+    $(id).addEventListener('change', function () { loadSheet(); });
+  });
+
+  function loadSheet() {
+    showErr('sheetErr', '');
+    if (!$('shStart').value) $('shStart').value = todayISO();
+    $('shBody').innerHTML = '<tr><td class="muted" style="padding:10px">Loading…</td></tr>';
+    call('admin-sheet', {
+      token: token,
+      start: $('shStart').value,
+      days: Number($('shDays').value),
+      branch: $('shBranch').value || undefined,
+      category: $('shCat').value || undefined
+    }).then(function (d) {
+      if (!d || d.ok !== true) {
+        showErr('sheetErr', (d && d.error) || 'Could not load the sheet.');
+        $('shBody').innerHTML = ''; $('shHead').innerHTML = '';
+        return;
+      }
+      if (!sheetFilled) {
+        (d.branches || []).forEach(function (b) {
+          var o = document.createElement('option'); o.value = b.slug; o.textContent = b.label; $('shBranch').appendChild(o);
+        });
+        (d.categories || []).forEach(function (c) {
+          var o = document.createElement('option'); o.value = c.slug; o.textContent = c.label; $('shCat').appendChild(o);
+        });
+        sheetFilled = true;
+      }
+      renderSheet(d);
+    }).catch(function (err) {
+      showErr('sheetErr', err.message); $('shBody').innerHTML = ''; $('shHead').innerHTML = '';
+    });
+  }
+
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function renderSheet(d) {
+    var dates = d.dates || [], vans = d.vehicles || [], tot = d.totals || [];
+    $('shVans').textContent = vans.length;
+    $('shFree').textContent = tot.length ? tot[0].free : '—';
+
+    /* Header: a month label only where the month turns over, so the strip stays readable. */
+    var head = '<tr><th class="van">Vehicle</th>';
+    var lastMon = '';
+    dates.forEach(function (iso) {
+      var p = iso.split('-'), mon = MON[Number(p[1]) - 1];
+      var dow = new Date(iso + 'T00:00:00Z').getUTCDay();
+      var wknd = (dow === 0 || dow === 6) ? ' wknd' : '';
+      head += '<th class="day' + wknd + '" title="' + iso + '">' +
+        '<span class="mon">' + (mon !== lastMon ? mon : '&nbsp;') + '</span>' + Number(p[2]) + '</th>';
+      lastMon = mon;
+    });
+    head += '</tr>';
+    $('shHead').innerHTML = head;
+
+    if (!vans.length) {
+      $('shBody').innerHTML = '<tr><td class="muted" style="padding:10px">No vehicles match those filters.</td></tr>';
+      $('shNote').textContent = '';
+      return;
+    }
+
+    var html = '', group = '';
+    vans.forEach(function (v) {
+      if (v.category_label !== group) {
+        group = v.category_label;
+        html += '<tr class="grp"><th colspan="' + (dates.length + 1) + '">' + esc(group) + '</th></tr>';
+      }
+      html += '<tr><th class="van" title="' + esc(v.rego + ' ' + v.make_model) + '">' +
+        esc(v.fleetno) + ' <span class="muted">' + esc(v.rego) + '</span></th>';
+      for (var i = 0; i < dates.length; i++) {
+        var s = v.state[i], w = v.where[i];
+        var dow = new Date(dates[i] + 'T00:00:00Z').getUTCDay();
+        var wknd = (dow === 0 || dow === 6) ? ' wknd' : '';
+        html += '<td class="cell s-' + s + wknd + '" title="' + esc(v.fleetno + ' ' + dates[i] + ' ' + (d.legend[s] || '')) + '">' +
+          (s === 'X' ? '' : esc(w)) + '</td>';
+      }
+      html += '</tr>';
+    });
+
+    /* Free vans per day along the bottom, which is the number Ops actually reads. */
+    html += '<tr class="tot"><th class="van">Free</th>';
+    tot.forEach(function (t) { html += '<td class="cell">' + t.free + '</td>'; });
+    html += '</tr>';
+
+    $('shBody').innerHTML = html;
+
+    var when = d.blocks_rebuilt_at ? d.blocks_rebuilt_at.replace('T', ' ').slice(0, 16) + ' UTC' : 'unknown';
+    $('shNote').textContent = 'Built from ' + d.blocks + ' bookings and ' + d.fleet_size +
+      ' vehicles. Booking data last rebuilt ' + when + '.';
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
   }
 
   /* ---------------- rates ---------------- */
@@ -468,7 +655,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   function fmt(n) { return Number(n).toLocaleString('en-NZ', { maximumFractionDigits: 2 }); }
 
   /* ---------------- boot ---------------- */
-  if (token) { signedIn(true); openTab('rates'); } else { signedIn(false); }
+  if (token) { signedIn(true); openTab('sheet'); } else { signedIn(false); }
 })();
 </script>
 </body>
