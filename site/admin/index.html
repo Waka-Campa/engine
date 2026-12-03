@@ -123,6 +123,11 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   --sh-off:#e8ecf1;          /* not on fleet */
   --sh-wknd:#f4f7fa;
 }
+/* Out of service is drawn as a hatch rather than another solid colour. A camper in
+   the workshop must not be mistakable for a booking at a glance. */
+.bar.b-S, .sw.s-S {
+  background:repeating-linear-gradient(45deg, #f4b5af, #f4b5af 5px, #e3867d 5px, #e3867d 10px);
+}
 /* The paper should be exactly as wide as the grid, not the whole card, or a short
    date range leaves a slab of empty white. */
 /* The grid is laid out the way RCM's booking sheet is: one row per van, a bar per
@@ -218,6 +223,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     </a>
     <nav class="nav" id="nav" hidden>
       <button type="button" data-tab="sheet" class="active">Availability</button>
+      <button type="button" data-tab="fleet">Out of service</button>
       <button type="button" data-tab="rates">Rates</button>
       <button type="button" data-tab="settings">Settings</button>
     </nav>
@@ -268,6 +274,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <label><input type="checkbox" id="tgHired" checked><span class="sw s-H"></span>Hired</label>
         <label title="Maintenance and other non revenue blocks"><input type="checkbox" id="tgMaintenance" checked><span class="sw s-M"></span>Maintenance</label>
         <label><input type="checkbox" id="tgReturned" checked><span class="sw s-T"></span>Returned</label>
+        <label title="Vehicles Ops has taken off sale from our side"><input type="checkbox" id="tgService" checked><span class="sw s-S"></span>Out of service</label>
         <label><input type="checkbox" id="tgOneWay"><span>One-way only</span></label>
         <label><input type="checkbox" id="tgOnRequest"><span>On request only</span></label>
       </div>
@@ -280,10 +287,56 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <span><span class="sw s-H"></span>Hired</span>
         <span><span class="sw s-M"></span>Maintenance, non revenue</span>
         <span><span class="sw s-T"></span>Returned</span>
+        <span><span class="sw s-S"></span>Out of service</span>
         <span><span class="sw s-X"></span>Not on fleet</span>
         <span>AKL Auckland &middot; CHC Christchurch &middot; ZQN Queenstown</span>
       </p>
       <p class="muted small" id="shNote" style="margin-top:10px"></p>
+    </div>
+  </section>
+
+  <!-- Out of service -->
+  <section id="fleetView" hidden>
+    <div class="card">
+      <h2>Take a camper off sale</h2>
+      <p class="muted small">Use this when a van cannot be hired: workshop, repair, breakdown, anything. The booking engine stops offering it for those dates straight away, and it shows on the availability sheet as out of service.</p>
+      <p class="muted small"><strong>While Rental Car Manager is down, do not block the van in RCM.</strong> We cannot see blocks made there, so the engine would keep selling it.</p>
+
+      <div id="fleetErr" class="alert bad" hidden></div>
+
+      <div class="sheet-controls">
+        <div><label class="fld" for="obFleet">Fleet number</label><input type="text" id="obFleet" placeholder="T206" autocomplete="off" maxlength="12"></div>
+        <div><label class="fld" for="obFrom">From</label><input type="date" id="obFrom"></div>
+        <div><label class="fld" for="obTo">To</label><input type="date" id="obTo"></div>
+        <div><label class="fld" for="obReason">Reason</label>
+          <select id="obReason">
+            <option>Workshop</option>
+            <option>Repair</option>
+            <option>Breakdown</option>
+            <option>Cleaning or grooming</option>
+            <option>Compliance, WOF or rego</option>
+            <option>Other</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
+        <div style="flex:1 1 260px"><label class="fld" for="obNote">Note, optional</label><input type="text" id="obNote" maxlength="200" placeholder="brake service, back Thursday"></div>
+        <div><button class="btn" type="button" id="obAdd">Take off sale</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <div><h2>Currently off sale</h2></div>
+        <div class="stat"><div><div class="k">Blocks</div><div class="v" id="obCount">—</div></div></div>
+      </div>
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Vehicle</th><th>From</th><th>To</th><th>Reason</th><th>Note</th><th>Added</th><th></th></tr></thead>
+          <tbody id="obBody"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="obEmpty" hidden style="margin-top:12px">No campers are off sale. Everything on the fleet is sellable.</p>
     </div>
   </section>
 
@@ -421,7 +474,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     $('loginView').hidden = on;
     $('nav').hidden = !on;
     $('signout').hidden = !on;
-    if (!on) { $('sheetView').hidden = true; $('ratesView').hidden = true; $('settingsView').hidden = true; }
+    if (!on) { $('sheetView').hidden = true; $('fleetView').hidden = true; $('ratesView').hidden = true; $('settingsView').hidden = true; }
   }
   function signOut() {
     token = null;
@@ -460,12 +513,77 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       b.classList.toggle('active', b.getAttribute('data-tab') === name);
     });
     $('sheetView').hidden = name !== 'sheet';
+    $('fleetView').hidden = name !== 'fleet';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
     if (name === 'sheet') loadSheet();
+    if (name === 'fleet') loadBlocks();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
   }
+
+  /* ---------------- out of service ---------------- */
+  function loadBlocks() {
+    showErr('fleetErr', '');
+    $('obBody').innerHTML = '<tr><td colspan="7" class="muted">Loading…</td></tr>';
+    call('admin-vehicle-blocks', { token: token, action: 'list' })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          showErr('fleetErr', (d && d.error) || 'Could not load the list.');
+          $('obBody').innerHTML = '';
+          return;
+        }
+        renderBlocks(d.blocks || []);
+      })
+      .catch(function (err) { showErr('fleetErr', err.message); $('obBody').innerHTML = ''; });
+  }
+
+  function renderBlocks(rows) {
+    rows.sort(function (a, b) { return (a.from_iso + a.fleetno).localeCompare(b.from_iso + b.fleetno); });
+    $('obCount').textContent = rows.length;
+    $('obEmpty').hidden = rows.length > 0;
+    $('obBody').innerHTML = rows.map(function (r) {
+      return '<tr><td><strong>' + esc(r.fleetno) + '</strong></td>' +
+        '<td>' + esc(r.from_iso) + '</td><td>' + esc(r.to_iso) + '</td>' +
+        '<td>' + esc(r.reason || '') + '</td><td class="muted">' + esc(r.note || '') + '</td>' +
+        '<td class="muted">' + esc((r.created_at || '').slice(0, 10)) + '</td>' +
+        '<td><button class="btn secondary" type="button" data-unblock="' + esc(r.id) +
+        '" data-van="' + esc(r.fleetno) + '">Back on sale</button></td></tr>';
+    }).join('');
+  }
+
+  $('obBody').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-unblock]') : null;
+    if (!b) return;
+    b.disabled = true;
+    call('admin-vehicle-blocks', { token: token, action: 'remove', id: Number(b.getAttribute('data-unblock')) })
+      .then(function (d) {
+        if (!d || d.ok !== true) { showErr('fleetErr', (d && d.error) || 'Could not put it back on sale.'); b.disabled = false; return; }
+        toast(b.getAttribute('data-van') + ' is back on sale');
+        loadBlocks();
+      })
+      .catch(function (err) { showErr('fleetErr', err.message); b.disabled = false; });
+  });
+
+  $('obAdd').addEventListener('click', function () {
+    showErr('fleetErr', '');
+    var fleetno = $('obFleet').value.trim().toUpperCase();
+    if (!fleetno) { showErr('fleetErr', 'Enter the fleet number, for example T206.'); return; }
+    if (!$('obFrom').value || !$('obTo').value) { showErr('fleetErr', 'Enter both dates.'); return; }
+    if ($('obTo').value < $('obFrom').value) { showErr('fleetErr', 'The To date is before the From date.'); return; }
+    $('obAdd').disabled = true;
+    call('admin-vehicle-blocks', {
+      token: token, action: 'add', fleetno: fleetno,
+      from: $('obFrom').value, to: $('obTo').value,
+      reason: $('obReason').value, note: $('obNote').value.trim()
+    }).then(function (d) {
+      $('obAdd').disabled = false;
+      if (!d || d.ok !== true) { showErr('fleetErr', (d && d.error) || 'Could not take it off sale.'); return; }
+      toast(fleetno + ' taken off sale');
+      $('obFleet').value = ''; $('obNote').value = '';
+      loadBlocks();
+    }).catch(function (err) { $('obAdd').disabled = false; showErr('fleetErr', err.message); });
+  });
 
   /* ---------------- availability sheet ---------------- */
   var sheetFilled = false;
@@ -482,7 +600,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   }
 
   ['shFrom', 'shTo', 'shBranch', 'shCat', 'tgReservation', 'tgHired', 'tgMaintenance',
-   'tgReturned', 'tgOneWay', 'tgOnRequest'].forEach(function (id) {
+   'tgReturned', 'tgService', 'tgOneWay', 'tgOnRequest'].forEach(function (id) {
     $(id).addEventListener('change', function () { loadSheet(); });
   });
 
@@ -505,7 +623,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         reservation: $('tgReservation').checked,
         hired: $('tgHired').checked,
         maintenance: $('tgMaintenance').checked,
-        returned: $('tgReturned').checked
+        returned: $('tgReturned').checked,
+        service: $('tgService').checked
       },
       one_way_only: $('tgOneWay').checked,
       on_request_only: $('tgOnRequest').checked
@@ -568,16 +687,26 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     var row = function (k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; };
     /* RCM's own wording. A reservation number of 0 is RCM's, not a missing value,
        so the panel says so rather than printing a bare zero. */
-    var lead = sp.resno ? sp.resno + ': ' : '';
-    var title = lead + (sp.hirer || 'No name') + ', Returned to ' + sp.to_code + ', on ' + fmtShort(sp.to);
-    var html = '<div class="t">' + esc(title) + '</div><dl>' +
-      row('ResNo', sp.resno ? sp.resno : 'not set by RCM') +
-      row('Type', legend[sp.code] || '') +
-      row('Pickup', fmtStamp(sp.from) + '  ' + sp.from_code) +
-      row('Drop off', fmtStamp(sp.to) + '  ' + sp.to_code) +
-      row('Rental days', sp.rental_days || '—') +
-      '</dl>';
-    if (sp.onrequest || sp.closed) {
+    var html;
+    if (sp.code === 'S') {
+      /* Ours, not RCM's. It has no reservation number, no route and no hirer, so
+         showing those fields empty would only invite questions. */
+      html = '<div class="t">' + esc('Out of service: ' + (sp.hirer || '')) + '</div><dl>' +
+        row('From', fmtStamp(sp.from.slice(0, 10))) +
+        row('To', fmtStamp(sp.to.slice(0, 10))) +
+        '</dl><div class="flag">Blocked by Ops, not by RCM</div>';
+    } else {
+      var lead = sp.resno ? sp.resno + ': ' : '';
+      var title = lead + (sp.hirer || 'No name') + ', Returned to ' + sp.to_code + ', on ' + fmtShort(sp.to);
+      html = '<div class="t">' + esc(title) + '</div><dl>' +
+        row('ResNo', sp.resno ? sp.resno : 'not set by RCM') +
+        row('Type', legend[sp.code] || '') +
+        row('Pickup', fmtStamp(sp.from) + '  ' + sp.from_code) +
+        row('Drop off', fmtStamp(sp.to) + '  ' + sp.to_code) +
+        row('Rental days', sp.rental_days || '—') +
+        '</dl>';
+    }
+    if (sp.code !== 'S' && (sp.onrequest || sp.closed)) {
       html += '<div class="flag">' + (sp.onrequest ? 'On request' : '') +
         (sp.onrequest && sp.closed ? ' · ' : '') + (sp.closed ? 'Closed' : '') + '</div>';
     }
@@ -672,7 +801,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         if (b === undefined) b = sp.to.slice(0, 10) > dates[n - 1] ? n - 1 : null;
         if (a === null || b === null || b < a) return;
         var w = (b - a + 1) * cw - 2;
-        var back = sp.to_code ? 'back ' + sp.to_code : '';
+        var back = sp.code !== 'S' && sp.to_code && sp.to_code !== '?' ? 'back ' + sp.to_code : '';
         html += '<div class="bar b-' + sp.code + (w < 54 ? ' narrow' : '') +
           '" data-sp="' + esc(JSON.stringify(sp)) + '" data-code="' + esc(sp.code) + '"' +
           ' style="left:' + (a * cw + 1) + 'px;width:' + w + 'px">';
