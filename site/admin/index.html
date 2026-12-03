@@ -108,33 +108,70 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 .setrow { display:grid; grid-template-columns:1fr 150px auto; gap:12px; align-items:end; }
 @media (max-width:620px){ .setrow{ grid-template-columns:1fr; } }
 
-/* ---- availability sheet ---- */
-.sheet-wrap { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:var(--radius); }
-table.sheet { border-collapse:separate; border-spacing:0; font-size:11px; font-variant-numeric:tabular-nums; }
+/* ---- availability sheet ----
+   The grid uses a FIXED palette that does not follow the light/dark theme. A
+   booking sheet is read by colour, and a colour that means "on hire" in daylight
+   must not mean something else at night. So the grid is its own light surface,
+   literal hex everywhere, no theme tokens below this line. */
+:root {
+  --sh-paper:#ffffff; --sh-head:#eef2f6; --sh-ink:#152027; --sh-line:#d7dde5;
+  --sh-free:#ffffff;         /* free */
+  --sh-res:#f6a24a;          /* reservation */
+  --sh-hire:#4e93d9;         /* hired, in progress */
+  --sh-maint:#9aa4b2;        /* maintenance, non revenue */
+  --sh-ret:#71c27a;          /* returned */
+  --sh-off:#e8ecf1;          /* not on fleet */
+  --sh-wknd:#f4f7fa;
+}
+/* The paper should be exactly as wide as the grid, not the whole card, or a short
+   date range leaves a slab of empty white. */
+.sheet-wrap {
+  overflow:auto; max-height:70vh; border:1px solid var(--sh-line); border-radius:var(--radius);
+  background:var(--sh-paper); color:var(--sh-ink);
+  width:max-content; max-width:100%;
+}
+table.sheet { border-collapse:separate; border-spacing:0; font-size:11px; font-variant-numeric:tabular-nums; color:var(--sh-ink); }
 table.sheet th, table.sheet td { padding:0; margin:0; }
 table.sheet th.van {
-  position:sticky; left:0; z-index:3; background:var(--surface);
+  position:sticky; left:0; z-index:3; background:var(--sh-paper); color:var(--sh-ink);
   text-align:left; padding:4px 8px; white-space:nowrap; font-weight:600; font-size:12px;
-  border-right:1px solid var(--line); border-bottom:1px solid var(--line); min-width:132px;
+  border-right:1px solid var(--sh-line); border-bottom:1px solid var(--sh-line); min-width:138px;
 }
-table.sheet thead th.van { z-index:5; }
-table.sheet thead th { position:sticky; top:0; z-index:2; background:var(--surface); border-bottom:1px solid var(--line); }
-table.sheet th.day { width:22px; min-width:22px; font-weight:500; color:var(--muted); padding:3px 0; text-align:center; line-height:1.25; }
+table.sheet th.van .rego { color:#6b7684; font-weight:500; }
+table.sheet thead th.van { z-index:5; background:var(--sh-head); }
+table.sheet thead th { position:sticky; top:0; z-index:2; background:var(--sh-head); border-bottom:1px solid var(--sh-line); }
+table.sheet th.day { width:22px; min-width:22px; font-weight:500; color:#5a6673; padding:3px 0; text-align:center; line-height:1.25; }
 table.sheet th.day .mon { display:block; font-size:9px; text-transform:uppercase; letter-spacing:.04em; }
-table.sheet th.day.wknd { color:var(--ink); }
-table.sheet td.cell { width:22px; min-width:22px; height:20px; text-align:center; border-right:1px solid var(--line); border-bottom:1px solid var(--line); color:var(--muted); }
-table.sheet td.cell.wknd { border-right-color:var(--ink); }
-td.cell.s-F { background:transparent; }
-td.cell.s-H { background:var(--ink); color:var(--bg); font-weight:600; }
-td.cell.s-B { background:var(--accent-soft); color:var(--muted); font-style:italic; }
-td.cell.s-X { background:repeating-linear-gradient(45deg, transparent, transparent 3px, var(--line) 3px, var(--line) 4px); color:transparent; }
-tr.grp th { background:var(--accent-soft); font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:4px 8px; text-align:left; position:sticky; left:0; z-index:3; }
-tr.tot td, tr.tot th { background:var(--surface); font-weight:600; color:var(--ink); border-top:2px solid var(--ink); }
-.legend { display:flex; flex-wrap:wrap; gap:14px; align-items:center; font-size:12px; color:var(--muted); margin:10px 0 0; }
-.legend .sw { display:inline-block; width:16px; height:14px; border:1px solid var(--line); vertical-align:-3px; margin-right:5px; }
-.sw.s-H { background:var(--ink); } .sw.s-B { background:var(--accent-soft); }
-.sw.s-X { background:repeating-linear-gradient(45deg, transparent, transparent 3px, var(--line) 3px, var(--line) 4px); }
-.sheet-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0; }
+table.sheet th.day.wknd { color:var(--sh-ink); background:#e4eaf0; }
+table.sheet td.cell {
+  width:22px; min-width:22px; height:20px; text-align:center; color:var(--sh-ink);
+  border-right:1px solid var(--sh-line); border-bottom:1px solid var(--sh-line);
+}
+td.cell.s-F { background:var(--sh-free); color:#9aa4b2; }
+td.cell.s-F.wknd { background:var(--sh-wknd); }
+td.cell.s-R { background:var(--sh-res); font-weight:600; }
+td.cell.s-H { background:var(--sh-hire); font-weight:600; }
+td.cell.s-M { background:var(--sh-maint); font-style:italic; }
+td.cell.s-T { background:var(--sh-ret); }
+td.cell.s-X { background:repeating-linear-gradient(45deg, var(--sh-off), var(--sh-off) 3px, #cfd6de 3px, #cfd6de 4px); color:transparent; }
+td.cell.today { box-shadow:inset 2px 0 0 #d9342b; }
+tr.grp th {
+  background:var(--sh-head); font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+  color:#5a6673; padding:4px 8px; text-align:left; position:sticky; left:0; z-index:3;
+  border-bottom:1px solid var(--sh-line);
+}
+tr.tot td, tr.tot th { background:var(--sh-head); font-weight:700; color:var(--sh-ink); border-top:2px solid #8b97a5; }
+.legend { display:flex; flex-wrap:wrap; gap:14px 18px; align-items:center; font-size:12px; color:var(--muted); margin:12px 0 0; }
+.legend .sw { display:inline-block; width:16px; height:14px; border:1px solid var(--sh-line); vertical-align:-3px; margin-right:6px; }
+.sw.s-F { background:var(--sh-free); } .sw.s-R { background:var(--sh-res); }
+.sw.s-H { background:var(--sh-hire); } .sw.s-M { background:var(--sh-maint); }
+.sw.s-T { background:var(--sh-ret); }
+.sw.s-X { background:repeating-linear-gradient(45deg, var(--sh-off), var(--sh-off) 3px, #cfd6de 3px, #cfd6de 4px); }
+.sheet-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0 4px; }
+.toggles { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin:10px 0 14px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--radius); }
+.toggles label { display:inline-flex; align-items:center; gap:7px; font-size:13px; cursor:pointer; white-space:nowrap; }
+.toggles input { margin:0; }
+.toggles .sw { width:14px; height:12px; border:1px solid var(--sh-line); display:inline-block; }
 </style>
 </head>
 <body>
@@ -175,36 +212,40 @@ tr.tot td, tr.tot th { background:var(--surface); font-weight:600; color:var(--i
       <div class="head">
         <div>
           <h2>Availability sheet</h2>
-          <p class="muted small" style="margin:0">Every vehicle, day by day. The letter in each cell is the branch the van is at, worked out from its own chain of bookings, so a one-way hire shows the van moving across the sheet.</p>
+          <p class="muted small" style="margin:0">Every vehicle, day by day. The letter in each cell is the branch the van is at, worked out from its own chain of bookings, so a one-way hire shows the van moving across the sheet. The grid keeps its own fixed colours in both light and dark.</p>
         </div>
         <div class="stat">
           <div><div class="k">Vehicles</div><div class="v" id="shVans">—</div></div>
-          <div><div class="k">Free today</div><div class="v" id="shFree">—</div></div>
+          <div><div class="k">Free on day one</div><div class="v" id="shFree">—</div></div>
         </div>
       </div>
 
       <div id="sheetErr" class="alert bad" hidden></div>
 
       <div class="sheet-controls">
-        <div><label class="fld" for="shStart">From</label><input type="date" id="shStart"></div>
-        <div><label class="fld" for="shDays">Days</label>
-          <select id="shDays">
-            <option value="14">14 days</option>
-            <option value="30" selected>30 days</option>
-            <option value="60">60 days</option>
-            <option value="90">90 days</option>
-          </select>
-        </div>
+        <div><label class="fld" for="shFrom">From</label><input type="date" id="shFrom"></div>
+        <div><label class="fld" for="shTo">To</label><input type="date" id="shTo"></div>
         <div><label class="fld" for="shBranch">Branch</label><select id="shBranch"><option value="">All branches</option></select></div>
         <div><label class="fld" for="shCat">Category</label><select id="shCat"><option value="">All categories</option></select></div>
+      </div>
+
+      <div class="toggles">
+        <label><input type="checkbox" id="tgReservation" checked><span class="sw s-R"></span>Reservation</label>
+        <label><input type="checkbox" id="tgHired" checked><span class="sw s-H"></span>Hired</label>
+        <label title="Maintenance and other non revenue blocks"><input type="checkbox" id="tgMaintenance" checked><span class="sw s-M"></span>Maintenance</label>
+        <label><input type="checkbox" id="tgReturned" checked><span class="sw s-T"></span>Returned</label>
+        <label><input type="checkbox" id="tgOneWay"><span>One-way only</span></label>
+        <label><input type="checkbox" id="tgOnRequest"><span>On request only</span></label>
       </div>
 
       <div class="sheet-wrap"><table class="sheet"><thead id="shHead"></thead><tbody id="shBody"></tbody></table></div>
 
       <p class="legend">
         <span><span class="sw s-F"></span>Free</span>
-        <span><span class="sw s-H"></span>On hire</span>
-        <span><span class="sw s-B"></span>Blocked, not revenue</span>
+        <span><span class="sw s-R"></span>Reservation</span>
+        <span><span class="sw s-H"></span>Hired</span>
+        <span><span class="sw s-M"></span>Maintenance, non revenue</span>
+        <span><span class="sw s-T"></span>Returned</span>
         <span><span class="sw s-X"></span>Not on fleet</span>
         <span>A Auckland &middot; C Christchurch &middot; Q Queenstown</span>
       </p>
@@ -400,20 +441,40 @@ tr.tot td, tr.tot th { background:var(--surface); font-weight:600; color:var(--i
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   }
 
-  ['shStart', 'shDays', 'shBranch', 'shCat'].forEach(function (id) {
+  function plusDays(iso, n) {
+    var d = new Date(iso + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  ['shFrom', 'shTo', 'shBranch', 'shCat', 'tgReservation', 'tgHired', 'tgMaintenance',
+   'tgReturned', 'tgOneWay', 'tgOnRequest'].forEach(function (id) {
     $(id).addEventListener('change', function () { loadSheet(); });
   });
 
   function loadSheet() {
     showErr('sheetErr', '');
-    if (!$('shStart').value) $('shStart').value = todayISO();
+    if (!$('shFrom').value) $('shFrom').value = todayISO();
+    if (!$('shTo').value) $('shTo').value = plusDays($('shFrom').value, 29);
+    if ($('shTo').value < $('shFrom').value) {
+      showErr('sheetErr', 'The To date is before the From date.');
+      return;
+    }
     $('shBody').innerHTML = '<tr><td class="muted" style="padding:10px">Loading…</td></tr>';
     call('admin-sheet', {
       token: token,
-      start: $('shStart').value,
-      days: Number($('shDays').value),
+      from: $('shFrom').value,
+      to: $('shTo').value,
       branch: $('shBranch').value || undefined,
-      category: $('shCat').value || undefined
+      category: $('shCat').value || undefined,
+      show: {
+        reservation: $('tgReservation').checked,
+        hired: $('tgHired').checked,
+        maintenance: $('tgMaintenance').checked,
+        returned: $('tgReturned').checked
+      },
+      one_way_only: $('tgOneWay').checked,
+      on_request_only: $('tgOnRequest').checked
     }).then(function (d) {
       if (!d || d.ok !== true) {
         showErr('sheetErr', (d && d.error) || 'Could not load the sheet.');
@@ -437,8 +498,19 @@ tr.tot td, tr.tot th { background:var(--surface); font-weight:600; color:var(--i
 
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+  /* Which booking covers a given day on a given van, for the hover text. */
+  function spanOn(v, iso) {
+    var day = iso + 'T00:00', next = iso + 'T23:59';
+    for (var i = 0; i < v.spans.length; i++) {
+      var s = v.spans[i];
+      if (s.from <= next && s.to >= day) return s;
+    }
+    return null;
+  }
+
   function renderSheet(d) {
     var dates = d.dates || [], vans = d.vehicles || [], tot = d.totals || [];
+    var today = todayISO();
     $('shVans').textContent = vans.length;
     $('shFree').textContent = tot.length ? tot[0].free : '—';
 
@@ -469,12 +541,22 @@ tr.tot td, tr.tot th { background:var(--surface); font-weight:600; color:var(--i
         html += '<tr class="grp"><th colspan="' + (dates.length + 1) + '">' + esc(group) + '</th></tr>';
       }
       html += '<tr><th class="van" title="' + esc(v.rego + ' ' + v.make_model) + '">' +
-        esc(v.fleetno) + ' <span class="muted">' + esc(v.rego) + '</span></th>';
+        esc(v.fleetno) + ' <span class="rego">' + esc(v.rego) + '</span></th>';
       for (var i = 0; i < dates.length; i++) {
         var s = v.state[i], w = v.where[i];
         var dow = new Date(dates[i] + 'T00:00:00Z').getUTCDay();
-        var wknd = (dow === 0 || dow === 6) ? ' wknd' : '';
-        html += '<td class="cell s-' + s + wknd + '" title="' + esc(v.fleetno + ' ' + dates[i] + ' ' + (d.legend[s] || '')) + '">' +
+        var cls = ((dow === 0 || dow === 6) ? ' wknd' : '') + (dates[i] === today ? ' today' : '');
+        /* Hovering a booked day should say who has it, not just that it is taken. */
+        var tip = v.fleetno + '  ' + dates[i] + '  ' + (d.legend[s] || '');
+        if (s !== 'F' && s !== 'X') {
+          var hit = spanOn(v, dates[i]);
+          if (hit) {
+            tip += '\n' + (hit.hirer || 'no name') + '  ' + hit.route +
+              '\n' + hit.from.replace('T', ' ') + ' to ' + hit.to.replace('T', ' ') +
+              (hit.onrequest ? '\non request' : '') + (hit.closed ? '\nclosed' : '');
+          }
+        }
+        html += '<td class="cell s-' + s + cls + '" title="' + esc(tip) + '">' +
           (s === 'X' ? '' : esc(w)) + '</td>';
       }
       html += '</tr>';
