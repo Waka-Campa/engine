@@ -246,7 +246,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <div class="head">
         <div>
           <h2>Availability sheet</h2>
-          <p class="muted small" style="margin:0">One row per vehicle, one bar per booking, laid out the way Rental Car Manager's own sheet is. In the gaps between bars the letter is the branch the van is sitting at, worked out from its chain of bookings, so a one-way hire shows the van moving down the country. The grid keeps its own fixed colours in both light and dark.</p>
+          <p class="muted small" style="margin:0">One row per vehicle, one bar per booking, laid out the way Rental Car Manager's own sheet is. The branch beside each fleet number is where the van sits on the first day shown, worked out from its chain of bookings, and each bar says where that hire ends. The grid keeps its own fixed colours in both light and dark.</p>
         </div>
         <div class="stat">
           <div><div class="k">Vehicles</div><div class="v" id="shVans">—</div></div>
@@ -281,7 +281,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <span><span class="sw s-M"></span>Maintenance, non revenue</span>
         <span><span class="sw s-T"></span>Returned</span>
         <span><span class="sw s-X"></span>Not on fleet</span>
-        <span>A Auckland &middot; C Christchurch &middot; Q Queenstown</span>
+        <span>AKL Auckland &middot; CHC Christchurch &middot; ZQN Queenstown</span>
       </p>
       <p class="muted small" id="shNote" style="margin-top:10px"></p>
     </div>
@@ -611,11 +611,14 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   $('shWrap').addEventListener('scroll', hideTip);
 
   var sheetLegend = {};
+  var markToCode = {};
 
   function renderSheet(d) {
     var dates = d.dates || [], vans = d.vehicles || [], tot = d.totals || [];
     var today = todayISO();
     sheetLegend = d.legend || {};
+    markToCode = {};
+    (d.branches || []).forEach(function (b) { markToCode[b.mark] = b.code; });
     hideTip();
     $('shVans').textContent = vans.length;
     $('shFree').textContent = tot.length ? tot[0].free : '—';
@@ -651,16 +654,15 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       }
 
       html += '<div class="sh-row"><div class="sh-label" style="width:' + LABEL_W + 'px">' +
-        '<span class="fno">' + esc(v.fleetno) + '</span> <span class="mark">' + esc(v.where.charAt(0)) + '</span>' +
+        '<span class="fno">' + esc(v.fleetno) + '</span> <span class="mark">' + esc(markToCode[v.where.charAt(0)] || '') + '</span>' +
         '<span class="sub">' + esc(v.make_model || v.rego) + '</span></div>' +
         '<div class="sh-track" style="width:' + trackW + 'px">';
 
-      /* Background first: weekends, days the van is not on fleet, and the branch
-         letter on every free day, which is the thing RCM's sheet cannot tell you. */
+      /* Background first: weekends and the days the van is not on fleet. The free
+         days are left empty, so the bars carry all the writing. */
       for (i = 0; i < n; i++) {
         var s = v.state[i], cls = 'sh-cell' + (isWknd(dates[i]) ? ' wknd' : '') + (s === 'X' ? ' off' : '');
-        html += '<div class="' + cls + '" style="left:' + (i * cw) + 'px;width:' + cw + 'px">' +
-          (s === 'F' && cw >= 20 ? '<span>' + esc(v.where.charAt(i)) + '</span>' : '') + '</div>';
+        html += '<div class="' + cls + '" style="left:' + (i * cw) + 'px;width:' + cw + 'px"></div>';
       }
 
       /* Then one bar per booking, drawn from its pick up day to its drop off day. */
@@ -670,7 +672,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         if (b === undefined) b = sp.to.slice(0, 10) > dates[n - 1] ? n - 1 : null;
         if (a === null || b === null || b < a) return;
         var w = (b - a + 1) * cw - 2;
-        var back = sp.route && sp.route.length === 3 ? 'back ' + sp.route.charAt(2) : '';
+        var back = sp.to_code ? 'back ' + sp.to_code : '';
         html += '<div class="bar b-' + sp.code + (w < 54 ? ' narrow' : '') +
           '" data-sp="' + esc(JSON.stringify(sp)) + '" data-code="' + esc(sp.code) + '"' +
           ' style="left:' + (a * cw + 1) + 'px;width:' + w + 'px">';
