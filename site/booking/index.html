@@ -120,6 +120,13 @@ textarea { resize: vertical; min-height: 80px; }
 .option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .option .name { font-weight: 600; }
 .option .spec { color: var(--muted); font-size: 13px; }
+.option .avail { flex: none; align-self: center; font-size: 13px; color: var(--muted); white-space: nowrap; text-align: right; }
+.option .avail.has { color: var(--ink); font-weight: 600; }
+.option .avail.none { color: var(--muted); }
+/* A camper with nothing free is dimmed and cannot be picked, rather than letting
+   someone choose it and be refused at the end. */
+.option.sold { opacity: .55; cursor: not-allowed; }
+.option.sold input { cursor: not-allowed; }
 
 .ref { font-size: 26px; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
 </style>
@@ -219,19 +226,19 @@ textarea { resize: vertical; min-height: 80px; }
       <div class="vans">
         <label class="option">
           <input type="radio" name="category" value="Outrider">
-          <span class="grow"><span class="name">Outrider</span><br><span class="spec">3 berth · our newest vans</span></span>
+          <span class="grow"><span class="name">Outrider</span><br><span class="spec">3 berth · our newest vans</span></span><span class="avail" data-avail="Outrider"></span>
         </label>
         <label class="option">
           <input type="radio" name="category" value="Explorer Neo">
-          <span class="grow"><span class="name">Explorer Neo</span><br><span class="spec">4 berth · recent model</span></span>
+          <span class="grow"><span class="name">Explorer Neo</span><br><span class="spec">4 berth · recent model</span></span><span class="avail" data-avail="Explorer Neo"></span>
         </label>
         <label class="option">
           <input type="radio" name="category" value="Explorer">
-          <span class="grow"><span class="name">Explorer</span><br><span class="spec">4 berth</span></span>
+          <span class="grow"><span class="name">Explorer</span><br><span class="spec">4 berth</span></span><span class="avail" data-avail="Explorer"></span>
         </label>
         <label class="option">
           <input type="radio" name="category" value="Explorer Saver">
-          <span class="grow"><span class="name">Explorer Saver</span><br><span class="spec">4 berth · best value</span></span>
+          <span class="grow"><span class="name">Explorer Saver</span><br><span class="spec">4 berth · best value</span></span><span class="avail" data-avail="Explorer Saver"></span>
         </label>
       </div>
     </section>
@@ -289,6 +296,13 @@ textarea { resize: vertical; min-height: 80px; }
 (function () {
   'use strict';
   var ENDPOINT = 'https://n8n.wakacampa.com/webhook/quote-intake';
+  var AVAIL_ENDPOINT = 'https://n8n.wakacampa.com/webhook/availability';
+  var BOOK_ENDPOINT = 'https://n8n.wakacampa.com/webhook/book';
+  var BRANCH_SLUG = { Auckland: 'auckland', Christchurch: 'christchurch', Queenstown: 'queenstown' };
+  /* What the engine says is free, refreshed whenever the trip changes. Null means
+     we have not asked yet, which is different from "nothing is free". */
+  var avail = null;
+  var bookingOpen = false;
   var ISLAND = { Auckland: 'North', Christchurch: 'South', Queenstown: 'South' };
   var $ = function (id) { return document.getElementById(id); };
 
@@ -389,6 +403,93 @@ textarea { resize: vertical; min-height: 80px; }
   form.addEventListener('change', refresh);
   refresh();
 
+  /* ---------------- live availability ----------------
+     The page asks the engine what is actually free for this trip, so a camper
+     with nothing left is never offered. The quote path still works whatever this
+     returns: if the engine cannot be reached we simply stop annotating. */
+  var availSeq = 0;
+
+  function paintAvailability() {
+    var rows = document.querySelectorAll('[data-avail]');
+    for (var i = 0; i < rows.length; i++) {
+      var el = rows[i], cat = el.getAttribute('data-avail');
+      var label = el.closest('.option');
+      var input = label ? label.querySelector('input[name="category"]') : null;
+      if (!avail) { el.textContent = ''; el.className = 'avail'; if (label) label.classList.remove('sold'); if (input) input.disabled = false; continue; }
+      var row = avail[cat];
+      if (!row) { el.textContent = ''; el.className = 'avail'; continue; }
+      if (row.available > 0) {
+        el.textContent = row.onrequest ? 'On request' : (row.available + ' available');
+        el.className = 'avail has';
+        if (label) label.classList.remove('sold');
+        if (input) input.disabled = false;
+      } else {
+        el.textContent = 'None free';
+        el.className = 'avail none';
+        if (label) label.classList.add('sold');
+        if (input) { input.disabled = true; if (input.checked) { input.checked = false; } }
+      }
+    }
+    updateBookButton();
+  }
+
+  function refreshAvailability() {
+    var t = tripState();
+    if (!t.ok) { avail = null; paintAvailability(); return; }
+    var seq = ++availSeq;
+    fetch(AVAIL_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pickup: $('pickupDate').value + 'T' + $('pickupTime').value,
+        dropoff: $('dropoffDate').value + 'T' + $('dropoffTime').value,
+        branch: BRANCH_SLUG[$('pickupBranch').value],
+        dropoff_branch: BRANCH_SLUG[$('dropoffBranch').value]
+      })
+    })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (d) {
+        /* An answer to an older trip must not overwrite a newer one. */
+        if (seq !== availSeq) return;
+        if (!d || d.status !== 'OK') { avail = null; bookingOpen = false; paintAvailability(); return; }
+        bookingOpen = d.booking_open === true;
+        avail = {};
+        (d.categories || []).forEach(function (c) { avail[c.label] = c; });
+        paintAvailability();
+      })
+      .catch(function () { if (seq === availSeq) { avail = null; bookingOpen = false; paintAvailability(); } });
+  }
+
+  function chosenCategory() {
+    var picked = form.querySelector('input[name="category"]:checked');
+    return picked ? picked.value : '';
+  }
+
+  function updateBookButton() {
+    var btn = $('bookNowBtn'), note = $('bookNote');
+    if (!btn) return;
+    var cat = chosenCategory();
+    var free = bookingOpen && cat && avail && avail[cat] && avail[cat].available > 0;
+    btn.disabled = !free;
+    if (!bookingOpen) {
+      note.textContent = 'Instant booking is not switched on yet. Request a quote and our team will confirm the van is free and send you a price, usually the same day. Nothing is charged here and this does not hold a vehicle.';
+    } else if (!cat) {
+      note.textContent = 'Choose a campervan to book it now.';
+    } else if (!free) {
+      note.textContent = 'That campervan has nothing free for these dates. Try different dates, or request a quote and we will look for an alternative.';
+    } else {
+      note.textContent = 'Book now holds a campervan for you straight away. Your booking is confirmed subject to final confirmation, and our team will be in touch within one business day. Nothing is charged on this page.';
+    }
+  }
+
+  ['pickupBranch', 'dropoffBranch', 'pickupDate', 'dropoffDate', 'pickupTime', 'dropoffTime'].forEach(function (id) {
+    var el = $(id);
+    if (el) el.addEventListener('change', function () { setTimeout(refreshAvailability, 0); });
+  });
+  form.addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'category') updateBookButton();
+  });
+
   function showError(msg) {
     var box = $('errorBox');
     box.textContent = msg;
@@ -453,6 +554,71 @@ textarea { resize: vertical; min-height: 80px; }
         btn.textContent = 'Request my quote';
       });
   });
+
+  /* ---------------- book now ----------------
+     Takes the booking and holds a specific camper. The engine re-checks
+     everything itself, so a refusal here is authoritative and is shown as is. */
+  $('bookNowBtn').addEventListener('click', function () {
+    $('errorBox').hidden = true;
+
+    var t = tripState();
+    if (!t.ok) { showError(t.msg || 'Please choose your pick up and drop off dates.'); return; }
+    var cat = chosenCategory();
+    if (!cat) { showError('Please choose a campervan.'); return; }
+    if (!$('firstName').value.trim()) { showError('Please enter your first name.'); return; }
+    if (!$('lastName').value.trim()) { showError('Please enter your last name.'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('email').value.trim())) { showError('Please enter a valid email address.'); return; }
+    if (!$('phone').value.trim()) { showError('Please enter a phone number so we can reach you.'); return; }
+
+    var btn = $('bookNowBtn');
+    var was = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Holding your camper…';
+
+    fetch(BOOK_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        firstName: $('firstName').value.trim(),
+        lastName: $('lastName').value.trim(),
+        email: $('email').value.trim(),
+        phone: $('phone').value.trim(),
+        pickupBranch: $('pickupBranch').value,
+        dropoffBranch: $('dropoffBranch').value,
+        pickupDate: $('pickupDate').value,
+        dropoffDate: $('dropoffDate').value,
+        pickupTime: $('pickupTime').value,
+        dropoffTime: $('dropoffTime').value,
+        category: cat,
+        people: $('people').value,
+        note: $('notes').value.trim()
+      })
+    })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          showError((d && d.error) || 'We could not hold a campervan just now. Please request a quote instead and our team will sort it out.');
+          btn.disabled = false;
+          btn.textContent = was;
+          /* A refusal usually means somebody else just took it, so re-read. */
+          refreshAvailability();
+          return;
+        }
+        $('doneRef').textContent = d.ref || '';
+        $('doneMsg').textContent = d.message || '';
+        form.hidden = true;
+        $('steps').hidden = true;
+        $('done').hidden = false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      })
+      .catch(function () {
+        showError('We could not reach our booking system just now. Please try again in a moment, or request a quote.');
+        btn.disabled = false;
+        btn.textContent = was;
+      });
+  });
+
+  updateBookButton();
 })();
 </script>
 </body>
