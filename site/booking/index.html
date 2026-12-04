@@ -186,17 +186,11 @@ textarea { resize: vertical; min-height: 80px; }
         <div class="field">
           <label class="fld" for="pickupBranch">Pick up branch</label>
           <select id="pickupBranch" name="pickupBranch">
-            <option value="Auckland">Auckland</option>
-            <option value="Christchurch" selected>Christchurch</option>
-            <option value="Queenstown">Queenstown</option>
           </select>
         </div>
         <div class="field">
           <label class="fld" for="dropoffBranch">Drop off branch</label>
           <select id="dropoffBranch" name="dropoffBranch">
-            <option value="Auckland">Auckland</option>
-            <option value="Christchurch" selected>Christchurch</option>
-            <option value="Queenstown">Queenstown</option>
           </select>
         </div>
         <div class="field">
@@ -315,12 +309,16 @@ textarea { resize: vertical; min-height: 80px; }
   var ENDPOINT = 'https://n8n.wakacampa.com/webhook/quote-intake';
   var AVAIL_ENDPOINT = 'https://n8n.wakacampa.com/webhook/availability';
   var BOOK_ENDPOINT = 'https://n8n.wakacampa.com/webhook/book';
-  var BRANCH_SLUG = { Auckland: 'auckland', Christchurch: 'christchurch', Queenstown: 'queenstown' };
+  /* Branches arrive with the catalogue, so opening one is a setting rather than
+     a release. Until it answers the page has none, which is why the dates and
+     the campervans wait on it. */
+  var BRANCH_SLUG = {};
+  var BRANCH_ISLAND = {};
   /* What the engine says is free, refreshed whenever the trip changes. Null means
      we have not asked yet, which is different from "nothing is free". */
   var avail = null;
   var bookingOpen = false;
-  var ISLAND = { Auckland: 'North', Christchurch: 'South', Queenstown: 'South' };
+
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------------- theme ----------------
@@ -390,7 +388,11 @@ textarea { resize: vertical; min-height: 80px; }
 
   function refresh() {
     var pu = $('pickupBranch').value, dof = $('dropoffBranch').value;
-    $('ferryNote').hidden = ISLAND[pu] === ISLAND[dof];
+    /* Only warn about the ferry when both ends are known and really are on
+       different islands. A branch with no island set says nothing rather than
+       something wrong. */
+    var iA = BRANCH_ISLAND[pu], iB = BRANCH_ISLAND[dof];
+    $('ferryNote').hidden = !iA || !iB || iA === iB;
     if ($('pickupDate').value) $('dropoffDate').min = $('pickupDate').value;
 
     var t = tripState();
@@ -536,6 +538,25 @@ textarea { resize: vertical; min-height: 80px; }
     paintQuotes();
   }
 
+  function renderBranches() {
+    var bs = (catalogue && catalogue.branches) || [];
+    BRANCH_SLUG = {};
+    BRANCH_ISLAND = {};
+    var html = bs.map(function (b) {
+      BRANCH_SLUG[b.label] = b.slug;
+      if (b.island) BRANCH_ISLAND[b.label] = b.island;
+      return '<option value="' + b.label.replace(/"/g, '&quot;') + '">' + b.label + '</option>';
+    }).join('');
+    ['pickupBranch', 'dropoffBranch'].forEach(function (id) {
+      var sel = $(id);
+      if (!sel) return;
+      var had = sel.value;
+      sel.innerHTML = html;
+      if (had && BRANCH_SLUG[had]) sel.value = had;
+    });
+    refresh();
+  }
+
   function renderSources() {
     var sel = $('heardVia');
     if (!sel) return;
@@ -555,11 +576,13 @@ textarea { resize: vertical; min-height: 80px; }
         if (!d || d.status !== 'OK') { catalogue = { categories: [], sources: [] }; }
         else { catalogue = d; }
         renderVans();
+        renderBranches();
         renderSources();
       })
       .catch(function () {
         catalogue = { categories: [], sources: [] };
         renderVans();
+        renderBranches();
         renderSources();
       });
   }
