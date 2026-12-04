@@ -184,12 +184,12 @@ textarea { resize: vertical; min-height: 80px; }
       <h2>Your trip</h2>
       <div class="grid">
         <div class="field">
-          <label class="fld" for="pickupBranch">Pick up branch</label>
+          <label class="fld" for="pickupBranch">Pick up location</label>
           <select id="pickupBranch" name="pickupBranch">
           </select>
         </div>
         <div class="field">
-          <label class="fld" for="dropoffBranch">Drop off branch</label>
+          <label class="fld" for="dropoffBranch">Drop off location</label>
           <select id="dropoffBranch" name="dropoffBranch">
           </select>
         </div>
@@ -389,7 +389,7 @@ textarea { resize: vertical; min-height: 80px; }
   function refresh() {
     var pu = $('pickupBranch').value, dof = $('dropoffBranch').value;
     /* Only warn about the ferry when both ends are known and really are on
-       different islands. A branch with no island set says nothing rather than
+       different islands. A location with no island set says nothing rather than
        something wrong. */
     var iA = BRANCH_ISLAND[pu], iB = BRANCH_ISLAND[dof];
     $('ferryNote').hidden = !iA || !iB || iA === iB;
