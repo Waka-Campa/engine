@@ -486,6 +486,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <option value="secCampervans">Campervans</option>
         <option value="secSources">Rental sources</option>
         <option value="secCharges">Charges</option>
+        <option value="secExtras">Extra fees</option>
         <option value="secTurnaround">Turnaround</option>
         <option value="secContingency">Holding back and overbooking</option>
         <option value="secSeasons">Seasons and rates</option>
@@ -629,6 +630,28 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <h2>Charges</h2>
       <p class="muted small">What goes on a quote, and for how much. A change here moves the price on the next search. Switching one off takes the line off the quote entirely.</p>
       <div id="chargeBody"></div>
+    </div>
+
+    <div class="card" id="secExtras">
+      <div class="head">
+        <div>
+          <h2>Extra fees</h2>
+          <p class="muted small" style="margin:0">What a customer can add to a hire. These are chosen one at a time, unlike the charges above, which the engine applies on its own. The ones shown on the booking page are priced into the quote as soon as they are picked.</p>
+        </div>
+        <div class="stat"><div><div class="k">On the booking page</div><div class="v" id="xfCount">&mdash;</div></div></div>
+      </div>
+      <div id="xfBody"></div>
+      <details class="addbox">
+        <summary>Add an extra fee</summary>
+        <div class="addgrid">
+          <div style="flex:1;min-width:200px"><label class="fld" for="xfNewLabel">Name</label><input type="text" id="xfNewLabel" maxlength="80" placeholder="Portable barbecue"></div>
+          <div><label class="fld" for="xfNewKind">Charged</label><select id="xfNewKind"><option value="fixed">Once per hire</option><option value="daily">Per day</option></select></div>
+          <div><label class="fld" for="xfNewAmount">Amount</label><input type="number" id="xfNewAmount" min="0" step="0.01" value="0"></div>
+          <div><label class="fld" for="xfNewMax">Most per hire</label><input type="number" id="xfNewMax" min="1" max="20" step="1" value="1"></div>
+          <div style="align-self:flex-end"><label class="small"><input type="checkbox" id="xfNewWeb"> show on the booking page</label></div>
+          <div style="align-self:flex-end"><button class="btn" type="button" id="xfAdd">Add it</button></div>
+        </div>
+      </details>
     </div>
 
     <div class="card" id="secTurnaround">
@@ -1087,10 +1110,10 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 
   function loadExceptions() {
     showErr('exErr', '');
-    $('exBody').innerHTML = '<tr><td colspan="7" class="muted">Loading…</td></tr>';
+    $('xfBody').innerHTML = '<tr><td colspan="7" class="muted">Loading…</td></tr>';
     call('admin-rcm-exceptions', { token: token, action: 'list' })
       .then(function (d) {
-        if (!d || d.ok !== true) { showErr('exErr', (d && d.error) || 'Could not load the log.'); $('exBody').innerHTML = ''; return; }
+        if (!d || d.ok !== true) { showErr('exErr', (d && d.error) || 'Could not load the log.'); $('xfBody').innerHTML = ''; return; }
         if (!exKindsFilled) {
           (d.kinds || []).forEach(function (k) {
             var o = document.createElement('option'); o.value = k; o.textContent = k.charAt(0).toUpperCase() + k.slice(1);
@@ -1102,7 +1125,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         $('exOpen').textContent = c.open || 0;
         $('exTotal').textContent = c.total || 0;
         $('exEmpty').hidden = rows.length > 0;
-        $('exBody').innerHTML = rows.map(function (r) {
+        $('xfBody').innerHTML = rows.map(function (r) {
           return '<tr' + (r.resolved ? ' style="opacity:.6"' : '') + '>' +
             '<td>' + esc((r.happened_at || '').replace('T', ' ')) + '</td>' +
             '<td>' + esc(r.who || '') + '</td>' +
@@ -1114,10 +1137,10 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
               '<button class="btn secondary" type="button" data-resolve="' + esc(r.id) + '">Mark done</button>') + '</td></tr>';
         }).join('');
       })
-      .catch(function (err) { showErr('exErr', err.message); $('exBody').innerHTML = ''; });
+      .catch(function (err) { showErr('exErr', err.message); $('xfBody').innerHTML = ''; });
   }
 
-  $('exBody').addEventListener('click', function (e) {
+  $('xfBody').addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-resolve]') : null;
     if (!b) return;
     b.disabled = true;
@@ -1665,6 +1688,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         paintCategories();
         paintSources();
         paintCharges();
+        paintExtras();
         paintTurnaround();
         paintContingency();
         paintSeasons();
@@ -1798,6 +1822,35 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       }).join('') + '</tbody></table></div>';
   }
 
+  function paintExtras() {
+    var el = $('xfBody');
+    if (!el || !cfgData) return;
+    var xs = cfgData.extras || [];
+    var web = xs.filter(function (x) { return x.on_web && x.active; }).length;
+    if ($('xfCount')) $('xfCount').textContent = String(web);
+    if (!xs.length) { el.innerHTML = '<p class="muted small">No extra fees are set up.</p>'; return; }
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
+      '<th>Extra</th><th>Charged</th><th>Amount</th><th>Most per hire</th><th>Order</th>' +
+      '<th>On the booking page</th><th>In use</th><th></th></tr></thead><tbody>' +
+      xs.map(function (x) {
+        var k = esc(x.slug);
+        return '<tr' + (x.active ? '' : ' class="muted"') + '><td>' +
+          '<input type="text" maxlength="80" style="max-width:200px" data-xff="label" data-key="' + k + '" value="' + esc(x.label) + '">' +
+          '<br><span class="muted small">' + k +
+            (x.rcm_label && x.rcm_label !== x.label ? ', in RCM as ' + esc(x.rcm_label) : '') + '</span></td>' +
+          '<td><select style="max-width:150px" data-xff="kind" data-key="' + k + '">' +
+            '<option value="fixed"' + (x.kind === 'fixed' ? ' selected' : '') + '>Once per hire</option>' +
+            '<option value="daily"' + (x.kind === 'daily' ? ' selected' : '') + '>Per day</option></select></td>' +
+          '<td><input type="number" min="0" step="0.01" style="max-width:110px" data-xff="amount" data-key="' + k + '" value="' + esc(String(x.amount)) + '"></td>' +
+          '<td><input type="number" min="1" max="20" step="1" style="max-width:80px" data-xff="max_qty" data-key="' + k + '" value="' + esc(String(x.max_qty)) + '"></td>' +
+          '<td><input type="number" min="0" max="9999" step="1" style="max-width:80px" data-xff="sort" data-key="' + k + '" value="' + esc(String(x.sort)) + '"></td>' +
+          '<td><label class="small"><input type="checkbox" data-xff="on_web" data-key="' + k + '"' + (x.on_web ? ' checked' : '') + '> yes</label></td>' +
+          '<td><label class="small"><input type="checkbox" data-xff="active" data-key="' + k + '"' + (x.active ? ' checked' : '') + '> yes</label></td>' +
+          '<td><button class="btn secondary" type="button" data-savexf="' + k + '">Save</button></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small">An extra at zero is still worth listing when it is something the customer has to ask for, such as a second bedding set. One not shown on the booking page can still be added by Ops.</p>';
+  }
+
   function paintTurnaround() {
     var el = $('turnBody');
     if (!el || !cfgData || !cfgData.turnaround) return;
@@ -1921,6 +1974,25 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       saveConfig({ action: 'source.add',
         label: ($('srcNewLabel') || {}).value, on_web: !!($('srcNewWeb') || {}).checked },
         e.target.closest('#srcAdd'));
+      return;
+    }
+    var ex = e.target.closest('[data-savexf]');
+    if (ex) {
+      var xk = ex.getAttribute('data-savexf');
+      var x = function (n) { return q('[data-xff="' + n + '"][data-key="' + xk + '"]') || {}; };
+      saveConfig({ action: 'extra.set', slug: xk,
+        label: x('label').value, kind: x('kind').value,
+        amount: Number(x('amount').value), max_qty: Number(x('max_qty').value),
+        sort: Number(x('sort').value),
+        on_web: !!x('on_web').checked, active: !!x('active').checked }, ex);
+      return;
+    }
+    if (e.target.closest('#xfAdd')) {
+      saveConfig({ action: 'extra.add',
+        label: ($('xfNewLabel') || {}).value, kind: ($('xfNewKind') || {}).value,
+        amount: Number(($('xfNewAmount') || {}).value),
+        max_qty: Number(($('xfNewMax') || {}).value),
+        on_web: !!($('xfNewWeb') || {}).checked }, e.target.closest('#xfAdd'));
       return;
     }
     var cat = e.target.closest('[data-savecat]');
