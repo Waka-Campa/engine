@@ -1889,9 +1889,16 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       '<p class="muted small">Switching a route off makes it free, it does not fall back to a one-way fee. There is no flat one-way rule any more.</p>';
   }
 
+  /* Which of the folded panels were open, so a save does not shut the one
+     somebody is working in. */
+  var openPanels = {};
+
   function paintExtras() {
     var el = $('xfBody');
     if (!el || !cfgData) return;
+    [].slice.call(document.querySelectorAll('[data-xfopen]')).forEach(function (d) {
+      openPanels[d.getAttribute('data-xfopen')] = d.open;
+    });
     var xs = cfgData.extras || [];
     var web = xs.filter(function (x) { return x.on_web && x.active; }).length;
     if ($('xfCount')) $('xfCount').textContent = String(web);
@@ -1905,9 +1912,10 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           '<input type="text" maxlength="80" style="max-width:200px" data-xff="label" data-key="' + k + '" value="' + esc(x.label) + '">' +
           '<br><span class="muted small">' + k +
             (x.rcm_label && x.rcm_label !== x.label ? ', in RCM as ' + esc(x.rcm_label) : '') + '</span></td>' +
-          '<td><select style="max-width:150px" data-xff="kind" data-key="' + k + '">' +
+          '<td><select style="max-width:150px" data-xff="kind" data-key="' + k + '"' + (x.amount_from_fee ? ' disabled' : '') + '>' +
             '<option value="fixed"' + (x.kind === 'fixed' ? ' selected' : '') + '>Once per hire</option>' +
-            '<option value="daily"' + (x.kind === 'daily' ? ' selected' : '') + '>Per day</option></select></td>' +
+            '<option value="daily"' + (x.kind === 'daily' ? ' selected' : '') + '>Per day</option>' +
+            '<option value="percentage"' + (x.kind === 'percentage' ? ' selected' : '') + '>Percentage</option></select></td>' +
           '<td>' + (x.fee_key
             ? '<span class="muted small">from the charge<br><strong>' + esc(x.fee_key) + '</strong><br>' + fmt(x.amount) + '</span>'
             : '<input type="number" min="0" step="0.01" style="max-width:110px" data-xff="amount" data-key="' + k + '" value="' + esc(String(x.amount)) + '">') + '</td>' +
@@ -1929,7 +1937,32 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
             '<br><label class="small"><input type="checkbox" data-xff="item_supplied" data-key="' + k + '"' + (x.item_supplied ? ' checked' : '') + '> we hand it over</label></td>' +
           '<td><label class="small"><input type="checkbox" data-xff="on_web" data-key="' + k + '"' + (x.on_web ? ' checked' : '') + '> yes</label></td>' +
           '<td><label class="small"><input type="checkbox" data-xff="active" data-key="' + k + '"' + (x.active ? ' checked' : '') + '> yes</label></td>' +
-          '<td><button class="btn secondary" type="button" data-savexf="' + k + '">Save</button></td></tr>';
+          '<td><button class="btn secondary" type="button" data-savexf="' + k + '">Save</button></td></tr>' +
+          '<tr class="xfmore"><td colspan="10"><details data-xfopen="' + k + '"' + (openPanels[k] ? ' open' : '') + '><summary class="small">More settings for ' + esc(x.label) + '</summary>' +
+            '<div class="addgrid" style="margin-top:8px">' +
+              '<div style="flex:1;min-width:220px"><label class="fld">What the customer reads</label>' +
+                '<input type="text" maxlength="300" data-xff="description" data-key="' + k + '" value="' + esc(x.description || '') + '" placeholder="Shown under the name on the booking page"></div>' +
+              '<div><label class="fld">Most we will charge</label>' +
+                '<input type="number" min="0" step="0.01" style="max-width:120px" data-xff="max_price" data-key="' + k + '" value="' + esc(String(x.max_price || 0)) + '">' +
+                '<br><span class="muted small">0 means no cap</span></div>' +
+              '<div><label class="fld">What we track</label>' +
+                '<select style="max-width:160px" data-xff="trackable_item" data-key="' + k + '">' +
+                ['', 'Baby seat', 'Booster seat', 'Mattress', 'Snow chains'].map(function (t) {
+                  return '<option value="' + esc(t) + '"' + (String(x.trackable_item || '') === t ? ' selected' : '') + '>' + (t || 'Nothing') + '</option>';
+                }).join('') + '</select></div>' +
+              '<div style="align-self:flex-end"><label class="small"><input type="checkbox" data-xff="percentage_on_total" data-key="' + k + '"' + (x.percentage_on_total ? ' checked' : '') + '> percentage of the whole bill, not just the hire</label>' +
+                '<br><label class="small"><input type="checkbox" data-xff="gst" data-key="' + k + '"' + (x.gst ? ' checked' : '') + '> GST applies</label></div>' +
+            '</div>' +
+            '<div class="small" style="margin-top:8px"><span class="fld">What kind of charge this is</span>' +
+              [['bond','A bond'],['cancellation_fee','A cancellation fee'],['prepaid_fuel','Prepaid fuel'],
+               ['recovered_expense','An expense we recover'],['pay_agency','Agency commission applies'],
+               ['pay_referral','Referral commission applies'],['pay_operator','Operator commission applies']]
+              .map(function (f) {
+                var on = (x.flags || []).indexOf(f[0]) >= 0;
+                return '<label class="small" style="display:inline-block;margin-right:14px"><input type="checkbox" data-xfl="' + f[0] + '" data-key="' + k + '"' + (on ? ' checked' : '') + '> ' + f[1] + '</label>';
+              }).join('') +
+              '<br><span class="muted small">These are recorded the way Rental Car Manager records them. The engine does not price from them, so switching one changes what a quote says this charge is, not what it costs.</span></div>' +
+          '</details></td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<p class="muted small">Tick the campervans an extra belongs to, or leave them all unticked for every campervan. The second bedding set belongs only to the three with a removable mattress. An extra that takes its amount from a charge shows that charge instead of a box, so the price lives in one place. <strong>Always applied</strong> means the engine puts it on every hire without being asked, which is how the first bedding set behaves. Those are never offered as a choice, because nobody can decline them. <strong>We hand it over</strong> marks a physical item the depot gives the customer, so it can be picked off a list at handover. An extra at zero is still worth listing when it is something the customer has to ask for.</p>';
   }
@@ -2083,11 +2116,20 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       var xk = ex.getAttribute('data-savexf');
       var x = function (n) { return q('[data-xff="' + n + '"][data-key="' + xk + '"]') || {}; };
       saveConfig({ action: 'extra.set', slug: xk,
-        label: x('label').value, kind: x('kind').value,
+        label: x('label').value,
         amount: x('amount').value === undefined ? undefined : Number(x('amount').value),
+        kind: x('kind').value || undefined,
         max_qty: Number(x('max_qty').value),
         sort: Number(x('sort').value),
         location: x('location').value || '',
+        description: x('description').value === undefined ? undefined : x('description').value,
+        max_price: x('max_price').value === undefined ? undefined : Number(x('max_price').value),
+        trackable_item: x('trackable_item').value === undefined ? undefined : x('trackable_item').value,
+        percentage_on_total: !!x('percentage_on_total').checked,
+        gst: !!x('gst').checked,
+        flags: [].slice.call(document.querySelectorAll('[data-xfl][data-key="' + xk + '"]'))
+          .filter(function (b) { return b.checked; })
+          .map(function (b) { return b.getAttribute('data-xfl'); }).join(','),
         category: [].slice.call(document.querySelectorAll('[data-xfc][data-key="' + xk + '"]'))
           .filter(function (b) { return b.checked; })
           .map(function (b) { return b.getAttribute('data-xfc'); }).join(','),
