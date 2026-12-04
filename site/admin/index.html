@@ -1908,18 +1908,22 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           '<td><select style="max-width:150px" data-xff="kind" data-key="' + k + '">' +
             '<option value="fixed"' + (x.kind === 'fixed' ? ' selected' : '') + '>Once per hire</option>' +
             '<option value="daily"' + (x.kind === 'daily' ? ' selected' : '') + '>Per day</option></select></td>' +
-          '<td><input type="number" min="0" step="0.01" style="max-width:110px" data-xff="amount" data-key="' + k + '" value="' + esc(String(x.amount)) + '"></td>' +
+          '<td>' + (x.fee_key
+            ? '<span class="muted small">from the charge<br><strong>' + esc(x.fee_key) + '</strong><br>' + fmt(x.amount) + '</span>'
+            : '<input type="number" min="0" step="0.01" style="max-width:110px" data-xff="amount" data-key="' + k + '" value="' + esc(String(x.amount)) + '">') + '</td>' +
           '<td><input type="number" min="1" max="20" step="1" style="max-width:80px" data-xff="max_qty" data-key="' + k + '" value="' + esc(String(x.max_qty)) + '"></td>' +
           '<td><select style="max-width:150px" data-xff="location" data-key="' + k + '">' +
             '<option value="">Everywhere</option>' +
             ((cfgData.branches || []).filter(function (b) { return b.active; }).map(function (b) {
               return '<option value="' + esc(b.slug) + '"' + (String(x.location || '') === b.slug ? ' selected' : '') + '>' + esc(b.label) + '</option>';
             }).join('')) + '</select>' +
-            '<select style="max-width:150px;margin-top:4px" data-xff="category" data-key="' + k + '">' +
-            '<option value="">Any campervan</option>' +
+            '<div class="small" style="margin-top:6px">' +
             ((cfgData.categories || []).map(function (c) {
-              return '<option value="' + esc(c.slug) + '"' + (String(x.category || '') === c.slug ? ' selected' : '') + '>' + esc(c.label) + '</option>';
-            }).join('')) + '</select></td>' +
+              var on = (x.categories || []).indexOf(c.slug) >= 0;
+              return '<label class="small" style="display:block"><input type="checkbox" data-xfc="' + esc(c.slug) +
+                '" data-key="' + k + '"' + (on ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
+            }).join('')) +
+            '<span class="muted small">' + ((x.categories || []).length ? '' : 'none ticked means every campervan') + '</span></div></td>' +
           '<td><input type="number" min="0" max="9999" step="1" style="max-width:80px" data-xff="sort" data-key="' + k + '" value="' + esc(String(x.sort)) + '"></td>' +
           '<td><label class="small"><input type="checkbox" data-xff="mandatory" data-key="' + k + '"' + (x.mandatory ? ' checked' : '') + '> yes</label>' +
             '<br><label class="small"><input type="checkbox" data-xff="item_supplied" data-key="' + k + '"' + (x.item_supplied ? ' checked' : '') + '> we hand it over</label></td>' +
@@ -1927,7 +1931,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           '<td><label class="small"><input type="checkbox" data-xff="active" data-key="' + k + '"' + (x.active ? ' checked' : '') + '> yes</label></td>' +
           '<td><button class="btn secondary" type="button" data-savexf="' + k + '">Save</button></td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small"><strong>Always applied</strong> means the engine puts it on every hire without being asked, which is how the first bedding set behaves. Those are never offered as a choice, because nobody can decline them. <strong>We hand it over</strong> marks a physical item the depot gives the customer, so it can be picked off a list at handover. An extra at zero is still worth listing when it is something the customer has to ask for.</p>';
+      '<p class="muted small">Tick the campervans an extra belongs to, or leave them all unticked for every campervan. The second bedding set belongs only to the three with a removable mattress. An extra that takes its amount from a charge shows that charge instead of a box, so the price lives in one place. <strong>Always applied</strong> means the engine puts it on every hire without being asked, which is how the first bedding set behaves. Those are never offered as a choice, because nobody can decline them. <strong>We hand it over</strong> marks a physical item the depot gives the customer, so it can be picked off a list at handover. An extra at zero is still worth listing when it is something the customer has to ask for.</p>';
   }
 
   function paintTurnaround() {
@@ -2080,9 +2084,13 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       var x = function (n) { return q('[data-xff="' + n + '"][data-key="' + xk + '"]') || {}; };
       saveConfig({ action: 'extra.set', slug: xk,
         label: x('label').value, kind: x('kind').value,
-        amount: Number(x('amount').value), max_qty: Number(x('max_qty').value),
+        amount: x('amount').value === undefined ? undefined : Number(x('amount').value),
+        max_qty: Number(x('max_qty').value),
         sort: Number(x('sort').value),
-        location: x('location').value || '', category: x('category').value || '',
+        location: x('location').value || '',
+        category: [].slice.call(document.querySelectorAll('[data-xfc][data-key="' + xk + '"]'))
+          .filter(function (b) { return b.checked; })
+          .map(function (b) { return b.getAttribute('data-xfc'); }).join(','),
         mandatory: !!x('mandatory').checked, item_supplied: !!x('item_supplied').checked,
         on_web: !!x('on_web').checked, active: !!x('active').checked }, ex);
       return;
