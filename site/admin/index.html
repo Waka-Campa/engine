@@ -1250,7 +1250,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   function stampRefs(d) {
     (d.vehicles || []).forEach(function (v) {
       (v.spans || []).forEach(function (sp) {
-        if (!sp._ref) sp._ref = sp.resno ? String(sp.resno) : 'U:' + v.fleetno + ':' + sp.from;
+        if (!sp._ref) sp._ref = sp.ref || (sp.resno ? String(sp.resno) : 'U:' + v.fleetno + ':' + sp.from);
         if (!sp._home) sp._home = v.fleetno;
       });
     });
@@ -1572,7 +1572,10 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         var back = sp.code !== 'S' && sp.to_code && sp.to_code !== '?' ? 'back ' + sp.to_code : '';
         /* A booking nobody has allocated yet is the only kind we may move.
            Anything out, allocated or in the workshop stays where it is. */
-        var free = !sp.resno && sp.code === 'R';
+        /* The engine says which bookings are still ours to place. One of
+           ours is, while it sits in our queue; one of RCM's is, while RCM
+           has not allocated it. */
+        var free = sp.origin === 'wc' ? sp.ours === true : (!sp.resno && sp.code === 'R');
         html += '<div class="bar b-' + sp.code + (w < 54 ? ' narrow' : '') +
           (free ? ' movable' : '') + (shMoved[sp._ref] ? ' moved' : '') +
           '" data-sp="' + esc(JSON.stringify(sp)) + '" data-code="' + esc(sp.code) + '"' +
