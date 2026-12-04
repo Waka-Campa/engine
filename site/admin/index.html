@@ -244,7 +244,6 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <button type="button" data-tab="sheet" class="active">Availability</button>
       <button type="button" data-tab="queue">Bookings</button>
       <button type="button" data-tab="fleet">Out of service</button>
-      <button type="button" data-tab="exceptions">RCM log</button>
       <button type="button" data-tab="rates">Rates</button>
       <button type="button" data-tab="settings">Settings</button>
     </nav>
@@ -347,44 +346,6 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         </table>
       </div>
       <p class="muted small" id="qEmpty" hidden style="margin-top:12px">No bookings yet.</p>
-    </div>
-  </section>
-
-  <!-- RCM exceptions -->
-  <section id="exceptionsView" hidden>
-    <div class="card">
-      <h2>Record a change made in RCM</h2>
-      <p class="muted small">From cutover nobody should create or change anything in Rental Car Manager, because we cannot see it and the engine would keep selling a camper that is already gone. When you have no choice, write it down here the same day. An exception nobody recorded is how a van gets sold twice.</p>
-      <div id="exErr" class="alert bad" hidden></div>
-      <div class="sheet-controls">
-        <div><label class="fld" for="exKind">What happened</label><select id="exKind"></select></div>
-        <div><label class="fld" for="exWho">Who did it</label><input type="text" id="exWho" maxlength="60" placeholder="Your name"></div>
-        <div><label class="fld" for="exWhen">When</label><input type="datetime-local" id="exWhen"></div>
-        <div><label class="fld" for="exFleet">Vehicle, if any</label><input type="text" id="exFleet" maxlength="12" placeholder="T214"></div>
-      </div>
-      <div class="sheet-controls">
-        <div><label class="fld" for="exRef">RCM reference, if any</label><input type="text" id="exRef" maxlength="40" placeholder="3301"></div>
-        <div style="grid-column:span 2"><label class="fld" for="exWhat">What you changed</label><input type="text" id="exWhat" maxlength="500" placeholder="Walk in at Queenstown, booked T214 for 5 to 9 Dec"></div>
-        <div><label class="fld" for="exWhy">Why it could not wait</label><input type="text" id="exWhy" maxlength="300" placeholder="customer at the counter"></div>
-      </div>
-      <div style="margin-top:4px"><button class="btn" type="button" id="exAdd">Record it</button></div>
-    </div>
-
-    <div class="card">
-      <div class="head">
-        <div><h2>The log</h2></div>
-        <div class="stat">
-          <div><div class="k">Open</div><div class="v" id="exOpen">—</div></div>
-          <div><div class="k">Total</div><div class="v" id="exTotal">—</div></div>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table class="list">
-          <thead><tr><th>When</th><th>Who</th><th>What happened</th><th>Vehicle</th><th>RCM ref</th><th>Detail</th><th></th></tr></thead>
-          <tbody id="exBody"></tbody>
-        </table>
-      </div>
-      <p class="muted small" id="exEmpty" hidden style="margin-top:12px">Nothing recorded. That is the goal.</p>
     </div>
   </section>
 
@@ -788,7 +749,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     $('nav').hidden = !on;
     $('signout').hidden = !on;
     if (!on) {
-      ['sheetView', 'queueView', 'fleetView', 'exceptionsView', 'ratesView', 'settingsView']
+      ['sheetView', 'queueView', 'fleetView', 'ratesView', 'settingsView']
         .forEach(function (v) { $(v).hidden = true; });
     }
   }
@@ -831,13 +792,11 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     $('sheetView').hidden = name !== 'sheet';
     $('queueView').hidden = name !== 'queue';
     $('fleetView').hidden = name !== 'fleet';
-    $('exceptionsView').hidden = name !== 'exceptions';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
     if (name === 'sheet') loadSheet();
     if (name === 'queue') loadQueue();
     if (name === 'fleet') loadBlocks();
-    if (name === 'exceptions') loadExceptions();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
   }
@@ -1130,73 +1089,6 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         loadQueue();
       })
       .catch(function (err) { showErr('queueErr', err.message); b.disabled = false; });
-  });
-
-  /* ---------------- RCM exceptions ---------------- */
-  var exKindsFilled = false;
-
-  function loadExceptions() {
-    showErr('exErr', '');
-    $('xfBody').innerHTML = '<tr><td colspan="7" class="muted">Loading…</td></tr>';
-    call('admin-rcm-exceptions', { token: token, action: 'list' })
-      .then(function (d) {
-        if (!d || d.ok !== true) { showErr('exErr', (d && d.error) || 'Could not load the log.'); $('xfBody').innerHTML = ''; return; }
-        if (!exKindsFilled) {
-          (d.kinds || []).forEach(function (k) {
-            var o = document.createElement('option'); o.value = k; o.textContent = k.charAt(0).toUpperCase() + k.slice(1);
-            $('exKind').appendChild(o);
-          });
-          exKindsFilled = true;
-        }
-        var rows = d.exceptions || [], c = d.counts || {};
-        $('exOpen').textContent = c.open || 0;
-        $('exTotal').textContent = c.total || 0;
-        $('exEmpty').hidden = rows.length > 0;
-        $('xfBody').innerHTML = rows.map(function (r) {
-          return '<tr' + (r.resolved ? ' style="opacity:.6"' : '') + '>' +
-            '<td>' + esc((r.happened_at || '').replace('T', ' ')) + '</td>' +
-            '<td>' + esc(r.who || '') + '</td>' +
-            '<td>' + esc(r.kind || '') + '</td>' +
-            '<td>' + esc(r.fleetno || '') + '</td>' +
-            '<td>' + esc(r.rcm_ref || '') + '</td>' +
-            '<td>' + esc(r.what || '') + (r.why ? '<br><span class="muted">' + esc(r.why) + '</span>' : '') + '</td>' +
-            '<td>' + (r.resolved ? '<span class="muted">done</span>' :
-              '<button class="btn secondary" type="button" data-resolve="' + esc(r.id) + '">Mark done</button>') + '</td></tr>';
-        }).join('');
-      })
-      .catch(function (err) { showErr('exErr', err.message); $('xfBody').innerHTML = ''; });
-  }
-
-  $('xfBody').addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-resolve]') : null;
-    if (!b) return;
-    b.disabled = true;
-    call('admin-rcm-exceptions', { token: token, action: 'resolve', id: Number(b.getAttribute('data-resolve')) })
-      .then(function (d) {
-        if (!d || d.ok !== true) { showErr('exErr', (d && d.error) || 'Could not mark it done.'); b.disabled = false; return; }
-        toast('Marked done'); loadExceptions();
-      })
-      .catch(function (err) { showErr('exErr', err.message); b.disabled = false; });
-  });
-
-  $('exAdd').addEventListener('click', function () {
-    showErr('exErr', '');
-    if (!$('exWho').value.trim()) { showErr('exErr', 'Put your name in, so we know who to ask.'); return; }
-    if (!$('exWhat').value.trim()) { showErr('exErr', 'Describe what you changed in RCM.'); return; }
-    $('exAdd').disabled = true;
-    call('admin-rcm-exceptions', {
-      token: token, action: 'add',
-      kind: $('exKind').value, who: $('exWho').value.trim(),
-      happened_at: $('exWhen').value || undefined,
-      fleetno: $('exFleet').value.trim(), rcm_ref: $('exRef').value.trim(),
-      what: $('exWhat').value.trim(), why: $('exWhy').value.trim()
-    }).then(function (d) {
-      $('exAdd').disabled = false;
-      if (!d || d.ok !== true) { showErr('exErr', (d && d.error) || 'Could not record it.'); return; }
-      toast('Recorded');
-      ['exFleet', 'exRef', 'exWhat', 'exWhy'].forEach(function (id) { $(id).value = ''; });
-      loadExceptions();
-    }).catch(function (err) { $('exAdd').disabled = false; showErr('exErr', err.message); });
   });
 
   /* ---------------- out of service ---------------- */
@@ -1925,46 +1817,32 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
             ((cfgData.branches || []).filter(function (b) { return b.active; }).map(function (b) {
               return '<option value="' + esc(b.slug) + '"' + (String(x.location || '') === b.slug ? ' selected' : '') + '>' + esc(b.label) + '</option>';
             }).join('')) + '</select>' +
-            '<div class="small" style="margin-top:6px">' +
+            '<select multiple size="5" style="max-width:170px;margin-top:6px" data-xfcat data-prevall="' + ((x.categories || []).length ? '0' : '1') + '" data-key="' + k + '">' +
+            '<option value=""' + ((x.categories || []).length ? '' : ' selected') + '>All vehicles</option>' +
             ((cfgData.categories || []).map(function (c) {
               var on = (x.categories || []).indexOf(c.slug) >= 0;
-              return '<label class="small" style="display:block"><input type="checkbox" data-xfc="' + esc(c.slug) +
-                '" data-key="' + k + '"' + (on ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
-            }).join('')) +
-            '<span class="muted small">' + ((x.categories || []).length ? '' : 'none ticked means every campervan') + '</span></div></td>' +
+              return '<option value="' + esc(c.slug) + '"' + (on ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+            }).join('')) + '</select></td>' +
           '<td><input type="number" min="0" max="9999" step="1" style="max-width:80px" data-xff="sort" data-key="' + k + '" value="' + esc(String(x.sort)) + '"></td>' +
           '<td><label class="small"><input type="checkbox" data-xff="mandatory" data-key="' + k + '"' + (x.mandatory ? ' checked' : '') + '> yes</label>' +
             '<br><label class="small"><input type="checkbox" data-xff="item_supplied" data-key="' + k + '"' + (x.item_supplied ? ' checked' : '') + '> we hand it over</label></td>' +
           '<td><label class="small"><input type="checkbox" data-xff="on_web" data-key="' + k + '"' + (x.on_web ? ' checked' : '') + '> yes</label></td>' +
           '<td><label class="small"><input type="checkbox" data-xff="active" data-key="' + k + '"' + (x.active ? ' checked' : '') + '> yes</label></td>' +
           '<td><button class="btn secondary" type="button" data-savexf="' + k + '">Save</button></td></tr>' +
-          '<tr class="xfmore"><td colspan="10"><details data-xfopen="' + k + '"' + (openPanels[k] ? ' open' : '') + '><summary class="small">More settings for ' + esc(x.label) + '</summary>' +
+          '<tr class="xfmore"><td colspan="10"><details data-xfopen="' + k + '"' + (openPanels[k] ? ' open' : '') + '><summary class="small">What the customer reads, and the cap</summary>' +
             '<div class="addgrid" style="margin-top:8px">' +
-              '<div style="flex:1;min-width:220px"><label class="fld">What the customer reads</label>' +
+              '<div style="flex:1;min-width:240px"><label class="fld">What the customer reads</label>' +
                 '<input type="text" maxlength="300" data-xff="description" data-key="' + k + '" value="' + esc(x.description || '') + '" placeholder="Shown under the name on the booking page"></div>' +
               '<div><label class="fld">Most we will charge</label>' +
                 '<input type="number" min="0" step="0.01" style="max-width:120px" data-xff="max_price" data-key="' + k + '" value="' + esc(String(x.max_price || 0)) + '">' +
                 '<br><span class="muted small">0 means no cap</span></div>' +
-              '<div><label class="fld">What we track</label>' +
-                '<select style="max-width:160px" data-xff="trackable_item" data-key="' + k + '">' +
-                ['', 'Baby seat', 'Booster seat', 'Mattress', 'Snow chains'].map(function (t) {
-                  return '<option value="' + esc(t) + '"' + (String(x.trackable_item || '') === t ? ' selected' : '') + '>' + (t || 'Nothing') + '</option>';
-                }).join('') + '</select></div>' +
-              '<div style="align-self:flex-end"><label class="small"><input type="checkbox" data-xff="percentage_on_total" data-key="' + k + '"' + (x.percentage_on_total ? ' checked' : '') + '> percentage of the whole bill, not just the hire</label>' +
-                '<br><label class="small"><input type="checkbox" data-xff="gst" data-key="' + k + '"' + (x.gst ? ' checked' : '') + '> GST applies</label></div>' +
+              (x.kind === 'percentage'
+                ? '<div style="align-self:flex-end"><label class="small"><input type="checkbox" data-xff="percentage_on_total" data-key="' + k + '"' + (x.percentage_on_total ? ' checked' : '') + '> of the whole bill, not just the hire</label></div>'
+                : '') +
             '</div>' +
-            '<div class="small" style="margin-top:8px"><span class="fld">What kind of charge this is</span>' +
-              [['bond','A bond'],['cancellation_fee','A cancellation fee'],['prepaid_fuel','Prepaid fuel'],
-               ['recovered_expense','An expense we recover'],['pay_agency','Agency commission applies'],
-               ['pay_referral','Referral commission applies'],['pay_operator','Operator commission applies']]
-              .map(function (f) {
-                var on = (x.flags || []).indexOf(f[0]) >= 0;
-                return '<label class="small" style="display:inline-block;margin-right:14px"><input type="checkbox" data-xfl="' + f[0] + '" data-key="' + k + '"' + (on ? ' checked' : '') + '> ' + f[1] + '</label>';
-              }).join('') +
-              '<br><span class="muted small">These are recorded the way Rental Car Manager records them. The engine does not price from them, so switching one changes what a quote says this charge is, not what it costs.</span></div>' +
           '</details></td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small">Tick the campervans an extra belongs to, or leave them all unticked for every campervan. The second bedding set belongs only to the three with a removable mattress. An extra that takes its amount from a charge shows that charge instead of a box, so the price lives in one place. <strong>Always applied</strong> means the engine puts it on every hire without being asked, which is how the first bedding set behaves. Those are never offered as a choice, because nobody can decline them. <strong>We hand it over</strong> marks a physical item the depot gives the customer, so it can be picked off a list at handover. An extra at zero is still worth listing when it is something the customer has to ask for.</p>';
+      '<p class="muted small">Pick the vehicles an extra belongs to, or All vehicles. The second bedding set belongs only to the three with a removable mattress. An extra that takes its amount from a charge shows that charge instead of a box, so the price lives in one place. <strong>Always applied</strong> means the engine puts it on every hire without being asked, which is how the first bedding set behaves. Those are never offered as a choice, because nobody can decline them. <strong>We hand it over</strong> marks a physical item the depot gives the customer, so it can be picked off a list at handover. An extra at zero is still worth listing when it is something the customer has to ask for.</p>';
   }
 
   function paintTurnaround() {
@@ -2025,6 +1903,24 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       }).join('') + '</tbody></table></div>' +
       '<p class="muted small">A season runs from its start date up to, but not including, its end date. The daily rate used is the one for the season the pick up falls in, applied to the whole hire.</p>';
   }
+
+  /* Picking All vehicles clears the rest, and picking one clears All. */
+  document.addEventListener('change', function (e) {
+    var sel = e.target && e.target.closest ? e.target.closest('[data-xfcat]') : null;
+    if (!sel) return;
+    var opts = [].slice.call(sel.options);
+    var all = opts[0];
+    if (!all) return;
+    /* Whether All was on before this change is the only way to tell
+       "just picked All" from "added a vehicle on top of All". */
+    var wasAll = sel.getAttribute('data-prevall') === '1';
+    if (all.selected && sel.selectedOptions.length > 1) {
+      if (wasAll) { all.selected = false; }
+      else { opts.forEach(function (o, i) { if (i > 0) o.selected = false; }); }
+    }
+    if (!sel.selectedOptions.length) all.selected = true;
+    sel.setAttribute('data-prevall', all.selected ? '1' : '0');
+  });
 
   (function jump() {
     var sel = $('setJump');
@@ -2124,15 +2020,14 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         location: x('location').value || '',
         description: x('description').value === undefined ? undefined : x('description').value,
         max_price: x('max_price').value === undefined ? undefined : Number(x('max_price').value),
-        trackable_item: x('trackable_item').value === undefined ? undefined : x('trackable_item').value,
-        percentage_on_total: !!x('percentage_on_total').checked,
-        gst: !!x('gst').checked,
-        flags: [].slice.call(document.querySelectorAll('[data-xfl][data-key="' + xk + '"]'))
-          .filter(function (b) { return b.checked; })
-          .map(function (b) { return b.getAttribute('data-xfl'); }).join(','),
-        category: [].slice.call(document.querySelectorAll('[data-xfc][data-key="' + xk + '"]'))
-          .filter(function (b) { return b.checked; })
-          .map(function (b) { return b.getAttribute('data-xfc'); }).join(','),
+        percentage_on_total: x('percentage_on_total').checked === undefined ? undefined : !!x('percentage_on_total').checked,
+        category: (function () {
+          var sel = q('[data-xfcat][data-key="' + xk + '"]');
+          if (!sel) return undefined;
+          var picked = [].slice.call(sel.selectedOptions).map(function (o) { return o.value; });
+          /* All vehicles wins over anything else picked alongside it. */
+          return picked.indexOf('') >= 0 ? '' : picked.join(',');
+        })(),
         mandatory: !!x('mandatory').checked, item_supplied: !!x('item_supplied').checked,
         on_web: !!x('on_web').checked, active: !!x('active').checked }, ex);
       return;
