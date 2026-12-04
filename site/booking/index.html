@@ -139,6 +139,9 @@ textarea { resize: vertical; min-height: 80px; }
 .qlines li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 14px; border-bottom: 1px dashed var(--line); }
 .qlines li:last-child { border-bottom: 0; }
 .qlines li span:first-child { min-width: 0; }
+.qextras { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.qextras .qextra { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; padding: 4px 0; }
+.qextras select { width: auto; flex: none; min-width: 64px; }
 .qins { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .qins label { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
 .qins input { width: auto; flex: none; margin-top: 3px; }
@@ -243,6 +246,10 @@ textarea { resize: vertical; min-height: 80px; }
       <div id="quoteBox" class="quotebox" hidden>
         <div class="qhead"><span id="qTitle"></span><span id="qTotal"></span></div>
         <ul id="qLines" class="qlines"></ul>
+        <div id="qExtras" class="qextras" hidden>
+          <p class="fld" style="margin:0 0 6px">Anything to add?</p>
+          <div id="qExtraList"></div>
+        </div>
         <div id="qInsurance" class="qins"></div>
         <p class="muted small" id="qFoot"></p>
       </div>
@@ -320,6 +327,9 @@ textarea { resize: vertical; min-height: 80px; }
   var bookingOpen = false;
 
   var $ = function (id) { return document.getElementById(id); };
+  /* A field that may not be on the page. Never throw on the way to sending a
+     customer's request. */
+  var val = function (id) { var e = $(id); return e && e.value ? String(e.value).trim() : ''; };
 
   /* ---------------- theme ----------------
      Same behaviour as the agent portal: light by default, the device setting
@@ -642,6 +652,10 @@ textarea { resize: vertical; min-height: 80px; }
      binding, so a half-built one is worse than none. */
   var QUOTE_ENDPOINT = 'https://n8n.wakacampa.com/webhook/quote';
   var quotes = null, quoteSeq = 0, insuranceChoice = 'ins_pom';
+  /* What the customer has added, as slug to quantity. Sent with the next quote
+     so the price that comes back already includes them: the figure on the page
+     is the one we stand behind, so it is never worked out here. */
+  var extrasAvailable = [], extrasChosen = {};
 
   function nzd(n) {
     return '$' + Number(n).toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -699,8 +713,29 @@ textarea { resize: vertical; min-height: 80px; }
         '</span></span></label>';
     }
     $('qInsurance').innerHTML = ins;
+    paintExtras();
 
     $('qFoot').textContent = 'A bond of ' + nzd(q.bond) + ' is held against the campervan and released after drop off. ' + q.excludes;
+  }
+
+  function paintExtras() {
+    var box = $('qExtras'), list = $('qExtraList');
+    if (!box || !list) return;
+    if (!extrasAvailable.length) { box.hidden = true; return; }
+    box.hidden = false;
+    list.innerHTML = extrasAvailable.map(function (x) {
+      var have = Number(extrasChosen[x.slug]) || 0;
+      var opts = '';
+      for (var n = 0; n <= x.max_qty; n++) {
+        opts += '<option value="' + n + '"' + (n === have ? ' selected' : '') + '>' + n + '</option>';
+      }
+      var price = x.amount > 0
+        ? nzd(x.amount) + (x.kind === 'daily' ? ' a day' : ' per hire')
+        : 'no charge';
+      return '<label class="qextra"><select data-extra="' + x.slug + '">' + opts + '</select>' +
+        '<span><strong>' + x.label + '</strong> ' + price +
+        (x.note ? '<br><span class="muted small">' + x.note + '</span>' : '') + '</span></label>';
+    }).join('');
   }
 
   function refreshQuotes() {
@@ -714,13 +749,15 @@ textarea { resize: vertical; min-height: 80px; }
         pickup: $('pickupDate').value + 'T' + $('pickupTime').value,
         dropoff: $('dropoffDate').value + 'T' + $('dropoffTime').value,
         pickupBranch: BRANCH_SLUG[$('pickupBranch').value],
-        dropoffBranch: BRANCH_SLUG[$('dropoffBranch').value]
+        dropoffBranch: BRANCH_SLUG[$('dropoffBranch').value],
+        extras: extrasChosen
       })
     })
       .then(function (r) { return r.json().catch(function () { return null; }); })
       .then(function (d) {
         if (seq !== quoteSeq) return;
         if (!d || d.status !== 'OK') { quotes = null; paintQuotes(); return; }
+        extrasAvailable = d.extras_available || [];
         quotes = {};
         (d.quotes || []).forEach(function (q) { quotes[q.category] = q; });
         paintQuotes();
@@ -729,6 +766,15 @@ textarea { resize: vertical; min-height: 80px; }
   }
 
   document.addEventListener('change', function (e) {
+    if (e.target && e.target.getAttribute && e.target.getAttribute('data-extra')) {
+      var slug = e.target.getAttribute('data-extra');
+      var n = Number(e.target.value) || 0;
+      if (n > 0) extrasChosen[slug] = n; else delete extrasChosen[slug];
+      /* The price has to come back from the engine, so the page shows nothing
+         of its own in the meantime rather than a figure it worked out itself. */
+      refreshQuotes();
+      return;
+    }
     if (e.target && e.target.name === 'insurance') {
       insuranceChoice = e.target.value;
       paintQuotes();
@@ -798,7 +844,11 @@ textarea { resize: vertical; min-height: 80px; }
       dropoffTime: $('dropoffTime').value,
       category: picked.value,
       people: $('people').value,
-      notes: $('notes').value.trim()
+      /* The notes field was taken off the page. Reading it anyway threw before
+         the request was ever sent, so the form looked dead to the customer.
+         Anything optional is read defensively now. */
+      notes: val('notes'),
+      extras: extrasChosen
     };
 
     var btn = $('submitBtn');
