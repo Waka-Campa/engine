@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-NZ">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -126,6 +126,26 @@ textarea { resize: vertical; min-height: 80px; }
 /* A camper with nothing free is dimmed and cannot be picked, rather than letting
    someone choose it and be refused at the end. */
 .option.sold { opacity: .55; cursor: not-allowed; }
+.phonewrap { display:flex; gap:8px; }
+.phonewrap select { flex:0 0 auto; width:auto; min-width:120px; }
+.phonewrap input { flex:1; min-width:0; }
+.datehint { margin:4px 0 0; }
+.option .pricewrap { flex: none; align-self: center; text-align: right; display: flex; flex-direction: column; gap: 2px; }
+.option .price { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.option .price .per { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.quotebox { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 14px; background: var(--surface); }
+.quotebox .qhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-weight: 700; flex-wrap: wrap; }
+.qlines { list-style: none; margin: 10px 0 0; padding: 0; }
+.qlines li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 14px; border-bottom: 1px dashed var(--line); }
+.qlines li:last-child { border-bottom: 0; }
+.qlines li span:first-child { min-width: 0; }
+.qins { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.qins label { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.qins input { width: auto; flex: none; margin-top: 3px; }
+@media (max-width: 480px) {
+  .option .pricewrap { text-align: right; }
+  .option .price { font-size: 14px; }
+}
 .option.sold input { cursor: not-allowed; }
 
 .ref { font-size: 26px; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
@@ -182,10 +202,12 @@ textarea { resize: vertical; min-height: 80px; }
         <div class="field">
           <label class="fld" for="pickupDate">Pick up date</label>
           <input type="date" id="pickupDate" name="pickupDate">
+          <p class="muted small datehint" id="pickupHint"></p>
         </div>
         <div class="field">
           <label class="fld" for="dropoffDate">Drop off date</label>
           <input type="date" id="dropoffDate" name="dropoffDate">
+          <p class="muted small datehint" id="dropoffHint"></p>
         </div>
         <div class="field">
           <label class="fld" for="pickupTime">Pick up time</label>
@@ -213,12 +235,12 @@ textarea { resize: vertical; min-height: 80px; }
     </section>
 
     <dl class="trip" id="tripSummary" hidden>
-      <div class="pair"><dt>Nights</dt><dd id="sumNights">—</dd></div>
+      <div class="pair"><dt>Hire days</dt><dd id="sumNights">—</dd></div>
       <div class="pair"><dt>Pick up</dt><dd id="sumPickup">—</dd></div>
       <div class="pair"><dt>Drop off</dt><dd id="sumDropoff">—</dd></div>
     </dl>
 
-    <p class="alert warn small" id="ferryNote" hidden>Your pick up and drop off are on different islands, so a Cook Strait ferry crossing applies. We will include it in your quote.</p>
+    <p class="alert warn small" id="ferryNote" hidden>Your pick up and drop off are on different islands, so a Cook Strait ferry crossing is part of this trip. It is included at no extra charge.</p>
 
     <section class="card" id="vanStep" hidden>
       <h2>Choose your campervan</h2>
@@ -226,20 +248,26 @@ textarea { resize: vertical; min-height: 80px; }
       <div class="vans">
         <label class="option">
           <input type="radio" name="category" value="Outrider">
-          <span class="grow"><span class="name">Outrider</span><br><span class="spec">3 berth · our newest vans</span></span><span class="avail" data-avail="Outrider"></span>
+          <span class="grow"><span class="name">Outrider</span><br><span class="spec">3 berth · our newest vans</span></span><span class="pricewrap"><span class="price" data-price="Outrider"></span><span class="avail" data-avail="Outrider"></span></span>
         </label>
         <label class="option">
           <input type="radio" name="category" value="Explorer Neo">
-          <span class="grow"><span class="name">Explorer Neo</span><br><span class="spec">4 berth · recent model</span></span><span class="avail" data-avail="Explorer Neo"></span>
+          <span class="grow"><span class="name">Explorer Neo</span><br><span class="spec">4 berth · recent model</span></span><span class="pricewrap"><span class="price" data-price="Explorer Neo"></span><span class="avail" data-avail="Explorer Neo"></span></span>
         </label>
         <label class="option">
           <input type="radio" name="category" value="Explorer">
-          <span class="grow"><span class="name">Explorer</span><br><span class="spec">4 berth</span></span><span class="avail" data-avail="Explorer"></span>
+          <span class="grow"><span class="name">Explorer</span><br><span class="spec">4 berth</span></span><span class="pricewrap"><span class="price" data-price="Explorer"></span><span class="avail" data-avail="Explorer"></span></span>
         </label>
         <label class="option">
           <input type="radio" name="category" value="Explorer Saver">
-          <span class="grow"><span class="name">Explorer Saver</span><br><span class="spec">4 berth · best value</span></span><span class="avail" data-avail="Explorer Saver"></span>
+          <span class="grow"><span class="name">Explorer Saver</span><br><span class="spec">4 berth · best value</span></span><span class="pricewrap"><span class="price" data-price="Explorer Saver"></span><span class="avail" data-avail="Explorer Saver"></span></span>
         </label>
+      </div>
+      <div id="quoteBox" class="quotebox" hidden>
+        <div class="qhead"><span id="qTitle"></span><span id="qTotal"></span></div>
+        <ul id="qLines" class="qlines"></ul>
+        <div id="qInsurance" class="qins"></div>
+        <p class="muted small" id="qFoot"></p>
       </div>
     </section>
 
@@ -251,7 +279,7 @@ textarea { resize: vertical; min-height: 80px; }
           <input type="text" id="firstName" name="firstName" autocomplete="given-name">
         </div>
         <div class="field">
-          <label class="fld" for="lastName">Last name <span class="opt">optional</span></label>
+          <label class="fld" for="lastName">Last name</label>
           <input type="text" id="lastName" name="lastName" autocomplete="family-name">
         </div>
         <div class="field">
@@ -259,12 +287,11 @@ textarea { resize: vertical; min-height: 80px; }
           <input type="email" id="email" name="email" autocomplete="email" inputmode="email">
         </div>
         <div class="field">
-          <label class="fld" for="phone">Phone <span class="opt">optional</span></label>
-          <input type="tel" id="phone" name="phone" autocomplete="tel" placeholder="+64 ...">
-        </div>
-        <div class="field full">
-          <label class="fld" for="notes">Anything we should know <span class="opt">optional</span></label>
-          <textarea id="notes" name="notes" placeholder="Travel plans, extras, questions"></textarea>
+          <label class="fld" for="phone">Phone</label>
+          <div class="phonewrap">
+            <select id="phoneCountry" aria-label="Country dialling code"></select>
+            <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="21 123 4567">
+          </div>
         </div>
       </div>
 
@@ -277,7 +304,7 @@ textarea { resize: vertical; min-height: 80px; }
              wired up when instant booking has a system of record behind it. -->
         <button class="btn secondary" type="button" id="bookNowBtn" disabled aria-describedby="bookNote">Book now</button>
       </div>
-      <p class="muted small" id="bookNote" style="margin-top:10px">Instant booking is not switched on yet. Request a quote and our team will confirm the van is free and send you a price, usually the same day. Nothing is charged here and this does not hold a vehicle.</p>
+      <p class="muted small" id="bookNote" style="margin-top:10px">Request a quote and our team will confirm the campervan is free and come back to you, usually the same day. Nothing is charged here and this does not hold a vehicle.</p>
     </section>
 
   </form>
@@ -360,7 +387,15 @@ textarea { resize: vertical; min-height: 80px; }
     var n = Math.round((b - a) / 86400000);
     if (n < 1) return { ok: false, msg: 'Drop off must be at least one day after pick up.' };
     if (n > 365) return { ok: false, msg: 'For hires longer than a year, please contact us directly.' };
-    return { ok: true, a: a, b: b, nights: n };
+    /* Hire days, counted the way the price is worked out: part of a day is a
+       day. A 10:00 pick up and a 15:00 drop off ten days later is eleven hire
+       days, and the page must say so rather than show a nights count that
+       disagrees with the total underneath it. */
+    var pt = String($('pickupTime').value || '10:00').split(':');
+    var dt = String($('dropoffTime').value || '10:00').split(':');
+    var ms = (b - a) + ((Number(dt[0]) * 60 + Number(dt[1])) - (Number(pt[0]) * 60 + Number(pt[1]))) * 60000;
+    var hireDays = Math.max(1, Math.ceil(ms / 86400000 - 1e-9));
+    return { ok: true, a: a, b: b, nights: n, hireDays: hireDays };
   }
 
   function refresh() {
@@ -374,7 +409,7 @@ textarea { resize: vertical; min-height: 80px; }
     else { err.hidden = true; }
 
     if (t.ok) {
-      $('sumNights').textContent = t.nights;
+      $('sumNights').textContent = t.hireDays;
       $('sumPickup').textContent = pu + ', ' + human(t.a) + ' ' + $('pickupTime').value;
       $('sumDropoff').textContent = dof + ', ' + human(t.b) + ' ' + $('dropoffTime').value;
       $('tripSummary').hidden = false;
@@ -418,8 +453,20 @@ textarea { resize: vertical; min-height: 80px; }
       if (!avail) { el.textContent = ''; el.className = 'avail'; if (label) label.classList.remove('sold'); if (input) input.disabled = false; continue; }
       var row = avail[cat];
       if (!row) { el.textContent = ''; el.className = 'avail'; continue; }
+      /* A customer does not need our fleet count, and it tells a competitor more
+         than it tells them. Available, on request, or not, is the whole answer.
+
+         On request is the middle state Rental Car Manager uses: nothing is free
+         on the shelf, but the hire is long enough to be worth a person looking.
+         It stays selectable, because the quote path is exactly what it is for.
+         Only Book now is withheld, since there is no camper to hold. */
       if (row.available > 0) {
-        el.textContent = row.onrequest ? 'On request' : (row.available + ' available');
+        el.textContent = row.onrequest ? 'On request' : 'Available';
+        el.className = 'avail has';
+        if (label) label.classList.remove('sold');
+        if (input) input.disabled = false;
+      } else if (row.onrequest) {
+        el.textContent = 'On request';
         el.className = 'avail has';
         if (label) label.classList.remove('sold');
         if (input) input.disabled = false;
@@ -465,6 +512,154 @@ textarea { resize: vertical; min-height: 80px; }
     return picked ? picked.value : '';
   }
 
+  /* ---------------- dates and phone ----------------
+     A native date input is drawn in the visitor's own browser locale, which we
+     cannot set from here. Rather than pretend otherwise, every date is echoed
+     underneath in New Zealand order so nobody has to guess whether 05/02 is
+     February or May. */
+  function nzDate(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+  }
+
+  function paintDateHints() {
+    var pairs = [['pickupDate', 'pickupHint'], ['dropoffDate', 'dropoffHint']];
+    for (var i = 0; i < pairs.length; i++) {
+      var inp = $(pairs[i][0]), hint = $(pairs[i][1]);
+      if (!inp || !hint) continue;
+      var d = nzDate(inp.value);
+      hint.textContent = d ? d + ' (day/month/year)' : '';
+    }
+  }
+
+  /* Dialling codes, New Zealand first because that is who most hirers are, then
+     the markets the fleet actually sees. */
+  var DIAL = [
+    ['NZ', '+64'], ['AU', '+61'], ['GB', '+44'], ['US', '+1'], ['DE', '+49'],
+    ['FR', '+33'], ['NL', '+31'], ['CH', '+41'], ['AT', '+43'], ['IT', '+39'],
+    ['ES', '+34'], ['IE', '+353'], ['CA', '+1'], ['SG', '+65'], ['JP', '+81'],
+    ['CN', '+86'], ['IN', '+91'], ['ZA', '+27'], ['BR', '+55'], ['IL', '+972']
+  ];
+
+  (function fillDial() {
+    var sel = $('phoneCountry');
+    if (!sel) return;
+    sel.innerHTML = DIAL.map(function (d) {
+      return '<option value="' + d[1] + '">' + d[0] + ' ' + d[1] + '</option>';
+    }).join('');
+    sel.value = '+64';
+  })();
+
+  /* One phone number, in international form, whatever the visitor typed. */
+  function fullPhone() {
+    var sel = $('phoneCountry'), inp = $('phone');
+    var local = String(inp ? inp.value : '').trim().replace(/[\s()-]/g, '');
+    if (!local) return '';
+    if (local.charAt(0) === '+') return local;
+    local = local.replace(/^0+/, '');
+    return (sel ? sel.value : '+64') + local;
+  }
+
+  /* ---------------- price ----------------
+     The quote is a separate call from availability on purpose: the
+     availability engine is proven and is not being reopened to carry pricing.
+     A category with no complete price shows no price at all. This number is
+     binding, so a half-built one is worse than none. */
+  var QUOTE_ENDPOINT = 'https://n8n.wakacampa.com/webhook/quote';
+  var quotes = null, quoteSeq = 0, insuranceChoice = 'ins_pom';
+
+  function nzd(n) {
+    return '$' + Number(n).toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function totalFor(q) {
+    if (!q || !q.priced) return null;
+    var ins = null;
+    for (var i = 0; i < q.insurance.length; i++) {
+      if (q.insurance[i].key === insuranceChoice) ins = q.insurance[i];
+    }
+    if (!ins) ins = q.insurance[0];
+    return Math.round((q.subtotal + ins.amount) * 100) / 100;
+  }
+
+  function paintQuotes() {
+    var els = document.querySelectorAll('[data-price]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], cat = el.getAttribute('data-price');
+      var q = quotes ? quotes[cat] : null;
+      var total = totalFor(q);
+      if (total === null) { el.textContent = ''; continue; }
+      el.innerHTML = nzd(total) + '<span class="per">' + q.days + ' day' + (q.days === 1 ? '' : 's') +
+        ', ' + nzd(total / q.days) + ' a day</span>';
+    }
+    paintBreakdown();
+  }
+
+  function paintBreakdown() {
+    var box = $('quoteBox');
+    if (!box) return;
+    var cat = chosenCategory();
+    var q = quotes ? quotes[cat] : null;
+    if (!q || !q.priced) { box.hidden = true; return; }
+    box.hidden = false;
+
+    $('qTitle').textContent = q.category + ', ' + q.days + ' day' + (q.days === 1 ? '' : 's');
+    $('qTotal').textContent = nzd(totalFor(q));
+
+    var html = '';
+    for (var i = 0; i < q.lines.length; i++) {
+      html += '<li><span>' + q.lines[i].label + '</span><span>' + nzd(q.lines[i].amount) + '</span></li>';
+    }
+    $('qLines').innerHTML = html;
+
+    var ins = '';
+    for (var j = 0; j < q.insurance.length; j++) {
+      var o = q.insurance[j];
+      ins += '<label><input type="radio" name="insurance" value="' + o.key + '"' +
+        (o.key === insuranceChoice ? ' checked' : '') + '>' +
+        '<span><strong>' + o.label + '</strong> ' +
+        (o.amount > 0 ? nzd(o.amount) + ' (' + nzd(o.daily) + ' a day)' : 'no extra charge') +
+        '<br><span class="muted small">' +
+        (o.excess > 0 ? 'You carry an excess of ' + nzd(o.excess) + '.' : 'No excess to pay.') +
+        '</span></span></label>';
+    }
+    $('qInsurance').innerHTML = ins;
+
+    $('qFoot').textContent = 'A bond of ' + nzd(q.bond) + ' is held against the campervan and released after drop off. ' + q.excludes;
+  }
+
+  function refreshQuotes() {
+    var t = tripState();
+    if (!t.ok) { quotes = null; paintQuotes(); return; }
+    var seq = ++quoteSeq;
+    fetch(QUOTE_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pickup: $('pickupDate').value + 'T' + $('pickupTime').value,
+        dropoff: $('dropoffDate').value + 'T' + $('dropoffTime').value,
+        pickupBranch: BRANCH_SLUG[$('pickupBranch').value],
+        dropoffBranch: BRANCH_SLUG[$('dropoffBranch').value]
+      })
+    })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (d) {
+        if (seq !== quoteSeq) return;
+        if (!d || d.status !== 'OK') { quotes = null; paintQuotes(); return; }
+        quotes = {};
+        (d.quotes || []).forEach(function (q) { quotes[q.category] = q; });
+        paintQuotes();
+      })
+      .catch(function () { if (seq === quoteSeq) { quotes = null; paintQuotes(); } });
+  }
+
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'insurance') {
+      insuranceChoice = e.target.value;
+      paintQuotes();
+    }
+  });
+
   function updateBookButton() {
     var btn = $('bookNowBtn'), note = $('bookNote');
     if (!btn) return;
@@ -472,9 +667,11 @@ textarea { resize: vertical; min-height: 80px; }
     var free = bookingOpen && cat && avail && avail[cat] && avail[cat].available > 0;
     btn.disabled = !free;
     if (!bookingOpen) {
-      note.textContent = 'Instant booking is not switched on yet. Request a quote and our team will confirm the van is free and send you a price, usually the same day. Nothing is charged here and this does not hold a vehicle.';
+      note.textContent = 'Request a quote and our team will confirm the campervan is free and come back to you, usually the same day. Nothing is charged here and this does not hold a vehicle.';
     } else if (!cat) {
       note.textContent = 'Choose a campervan to book it now.';
+    } else if (!free && avail && avail[cat] && avail[cat].onrequest) {
+      note.textContent = 'Nothing is free on the shelf for these dates, but a hire this long is worth us looking at by hand. Request a quote and we will come back to you, usually the same day.';
     } else if (!free) {
       note.textContent = 'That campervan has nothing free for these dates. Try different dates, or request a quote and we will look for an alternative.';
     } else {
@@ -484,10 +681,10 @@ textarea { resize: vertical; min-height: 80px; }
 
   ['pickupBranch', 'dropoffBranch', 'pickupDate', 'dropoffDate', 'pickupTime', 'dropoffTime'].forEach(function (id) {
     var el = $(id);
-    if (el) el.addEventListener('change', function () { setTimeout(refreshAvailability, 0); });
+    if (el) el.addEventListener('change', function () { paintDateHints(); setTimeout(refreshAvailability, 0); setTimeout(refreshQuotes, 0); });
   });
   form.addEventListener('change', function (e) {
-    if (e.target && e.target.name === 'category') updateBookButton();
+    if (e.target && e.target.name === 'category') { updateBookButton(); paintBreakdown(); }
   });
 
   function showError(msg) {
@@ -505,14 +702,18 @@ textarea { resize: vertical; min-height: 80px; }
     if (!t.ok) { showError(t.msg || 'Please choose your pick up and drop off dates.'); return; }
     var picked = form.querySelector('input[name="category"]:checked');
     if (!picked) { showError('Please choose a campervan.'); return; }
+    /* Every one of these is required now. A quote we cannot reply to, or that
+       names nobody, costs more to chase than it was worth taking. */
     if (!$('firstName').value.trim()) { showError('Please enter your first name.'); return; }
+    if (!$('lastName').value.trim()) { showError('Please enter your last name.'); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('email').value.trim())) { showError('Please enter a valid email address.'); return; }
+    if (fullPhone().length < 8) { showError('Please enter a phone number we can reach you on, including the area code.'); return; }
 
     var payload = {
       firstName: $('firstName').value.trim(),
       lastName: $('lastName').value.trim(),
       email: $('email').value.trim(),
-      phone: $('phone').value.trim(),
+      phone: fullPhone(),
       pickupBranch: $('pickupBranch').value,
       dropoffBranch: $('dropoffBranch').value,
       pickupDate: $('pickupDate').value,
@@ -568,7 +769,7 @@ textarea { resize: vertical; min-height: 80px; }
     if (!$('firstName').value.trim()) { showError('Please enter your first name.'); return; }
     if (!$('lastName').value.trim()) { showError('Please enter your last name.'); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('email').value.trim())) { showError('Please enter a valid email address.'); return; }
-    if (!$('phone').value.trim()) { showError('Please enter a phone number so we can reach you.'); return; }
+    if (fullPhone().length < 8) { showError('Please enter a phone number we can reach you on, including the area code.'); return; }
 
     var btn = $('bookNowBtn');
     var was = btn.textContent;
@@ -582,7 +783,7 @@ textarea { resize: vertical; min-height: 80px; }
         firstName: $('firstName').value.trim(),
         lastName: $('lastName').value.trim(),
         email: $('email').value.trim(),
-        phone: $('phone').value.trim(),
+        phone: fullPhone(),
         pickupBranch: $('pickupBranch').value,
         dropoffBranch: $('dropoffBranch').value,
         pickupDate: $('pickupDate').value,
@@ -591,7 +792,7 @@ textarea { resize: vertical; min-height: 80px; }
         dropoffTime: $('dropoffTime').value,
         category: cat,
         people: $('people').value,
-        note: $('notes').value.trim()
+        note: ''
       })
     })
       .then(function (r) { return r.json().catch(function () { return null; }); })
@@ -619,6 +820,8 @@ textarea { resize: vertical; min-height: 80px; }
   });
 
   updateBookButton();
+  paintDateHints();
+  refreshQuotes();
 })();
 </script>
 </body>
