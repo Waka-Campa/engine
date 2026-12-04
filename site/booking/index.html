@@ -139,6 +139,8 @@ textarea { resize: vertical; min-height: 80px; }
 .qlines li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 14px; border-bottom: 1px dashed var(--line); }
 .qlines li:last-child { border-bottom: 0; }
 .qlines li span:first-child { min-width: 0; }
+.option .vanpic { width: 120px; height: 90px; object-fit: cover; border-radius: 8px; flex: none; background: var(--line); }
+@media (max-width: 480px) { .option .vanpic { width: 84px; height: 63px; } }
 .qextras { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .qextras .qextra { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; padding: 4px 0; }
 .qextras select { width: auto; flex: none; min-width: 64px; }
@@ -538,6 +540,10 @@ textarea { resize: vertical; min-height: 80px; }
     box.innerHTML = cats.map(function (c) {
       return '<label class="option">' +
         '<input type="radio" name="category" value="' + esc(c.label) + '" data-slug="' + esc(c.slug) + '">' +
+        /* A campervan with no picture on file simply has none, rather than a
+           broken frame or a placeholder pretending to be one. */
+        (c.image ? '<img class="vanpic" src="' + esc(c.image) + '" alt="' + esc(c.label) +
+          '" loading="lazy" width="120" height="90">' : '') +
         '<span class="grow"><span class="name">' + esc(c.label) + '</span>' +
         (c.spec ? '<br><span class="spec">' + esc(c.spec) + '</span>' : '') + '</span>' +
         '<span class="pricewrap"><span class="price" data-price="' + esc(c.label) + '"></span>' +
