@@ -90,9 +90,14 @@ input:focus, select:focus { outline:2px solid var(--accent); outline-offset:0; b
 label.small input[type="checkbox"] { width:auto; margin-right:6px; vertical-align:middle; }
 
 /* The Settings page is long on purpose, so it carries its own way around. */
-.setjump { position:sticky; top:8px; z-index:5; display:flex; align-items:center; gap:12px; }
-.setjump label { margin:0; white-space:nowrap; }
-.setjump select { flex:1; max-width:340px; }
+.setjump { position:sticky; top:8px; z-index:5; padding:10px 12px; }
+/* One section at a time. Thirteen cards down one page meant scrolling past
+   twelve things to change the thirteenth. */
+.settabs { display:flex; flex-wrap:wrap; gap:6px; }
+.settabs button { background:none; border:1px solid var(--line); color:var(--muted);
+  padding:6px 12px; border-radius:999px; font:inherit; font-size:13px; font-weight:500; cursor:pointer; }
+.settabs button:hover { color:var(--ink); border-color:var(--ink); }
+.settabs button.active { background:var(--ink); border-color:var(--ink); color:var(--surface); }
 .card:target { outline:2px solid var(--accent); outline-offset:4px; }
 
 /* Opening something new is a deliberate act, so it is folded away until wanted. */
@@ -199,7 +204,9 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 .bar.narrow { padding:0 2px; }
 /* A booking nobody has allocated can be picked up and put on another camper.
    The grab cursor is the only invitation it needs. */
-.bar.movable { cursor:grab; }
+.bar.movable { cursor:grab; border:1px dashed rgba(0,0,0,.72); }
+.bar.movable:hover { border-color:#000; }
+.sw.movable-key { background:var(--sh-res); border:1px dashed rgba(0,0,0,.72); }
 .bar.movable:active { cursor:grabbing; }
 .bar.dragging { opacity:.45; }
 .bar.moved { outline:2px solid #111; outline-offset:-2px; box-shadow:0 0 0 2px rgba(255,255,255,.6) inset; }
@@ -325,6 +332,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <span><span class="sw s-T"></span>Returned</span>
         <span><span class="sw s-S"></span>Out of service</span>
         <span><span class="sw s-X"></span>Not on fleet</span>
+        <span><span class="sw movable-key"></span>Dashed edge, nobody has allocated it yet, so it can be dragged to another campervan</span>
         <span>AKL Auckland &middot; CHC Christchurch &middot; ZQN Queenstown</span>
       </p>
       <p class="muted small" id="shNote" style="margin-top:10px"></p>
@@ -470,24 +478,21 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   <section id="settingsView" hidden>
     <div id="setErr" class="alert bad" hidden></div>
 
-    <div class="card setjump">
-      <label class="fld" for="setJump">Go to</label>
-      <select id="setJump">
-        <option value="secRules">Booking rules</option>
-        <option value="secAllocation">Allocation</option>
-        <option value="secOnRequest">On-request rules</option>
-        <option value="secLocations">Locations</option>
-        <option value="secCampervans">Campervans</option>
-        <option value="secSources">Rental sources</option>
-        <option value="secCharges">Charges</option>
-        <option value="secRoutes">Route charges</option>
-        <option value="secExtras">Extra fees</option>
-        <option value="secTurnaround">Turnaround</option>
-        <option value="secContingency">Holding back and overbooking</option>
-        <option value="secSeasons">Seasons and rates</option>
-        <option value="secReference">Reference</option>
-      </select>
-    </div>
+    <div class="card setjump"><div class="settabs" id="setTabs">
+      <button type="button" data-sec="secRules" class="active">Booking rules</button>
+      <button type="button" data-sec="secAllocation">Allocation</button>
+      <button type="button" data-sec="secOnRequest">On-request rules</button>
+      <button type="button" data-sec="secLocations">Locations</button>
+      <button type="button" data-sec="secCampervans">Campervans</button>
+      <button type="button" data-sec="secSources">Rental sources</button>
+      <button type="button" data-sec="secCharges">Charges</button>
+      <button type="button" data-sec="secRoutes">Route charges</button>
+      <button type="button" data-sec="secExtras">Extra fees</button>
+      <button type="button" data-sec="secTurnaround">Turnaround</button>
+      <button type="button" data-sec="secContingency">Holding back and overbooking</button>
+      <button type="button" data-sec="secSeasons">Seasons and rates</button>
+      <button type="button" data-sec="secReference">Reference</button>
+    </div></div>
 
     <div class="card" id="secRules">
       <div class="head">
@@ -2250,14 +2255,35 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     sel.setAttribute('data-prevall', all.selected ? '1' : '0');
   });
 
-  (function jump() {
-    var sel = $('setJump');
-    if (!sel) return;
-    sel.addEventListener('change', function () {
-      var el = $(sel.value);
-      if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  /* Settings, one section at a time. */
+  var SET_SECTIONS = ['secRules', 'secAllocation', 'secOnRequest', 'secLocations', 'secCampervans',
+    'secSources', 'secCharges', 'secRoutes', 'secExtras', 'secTurnaround', 'secContingency',
+    'secSeasons', 'secReference'];
+
+  function openSetting(which) {
+    SET_SECTIONS.forEach(function (id) {
+      var el = $(id);
+      if (el) el.hidden = id !== which;
     });
+    [].forEach.call(document.querySelectorAll('#setTabs button'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-sec') === which);
+    });
+    try { sessionStorage.setItem('wc_set_tab', which); } catch (e) {}
+  }
+
+  (function settingTabs() {
+    var bar = $('setTabs');
+    if (!bar) return;
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button[data-sec]') : null;
+      if (!b) return;
+      openSetting(b.getAttribute('data-sec'));
+      /* Jumping back to the top beats landing halfway down a long section. */
+      $('setTabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    var last = 'secRules';
+    try { last = sessionStorage.getItem('wc_set_tab') || 'secRules'; } catch (e) {}
+    openSetting(SET_SECTIONS.indexOf(last) >= 0 ? last : 'secRules');
   })();
 
   ['seasonLoc', 'seasonFrom'].forEach(function (id) {
