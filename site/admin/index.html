@@ -499,6 +499,15 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <div><input type="number" id="setCutoff" min="0" max="3650" step="1"></div>
         <div><button class="btn" type="button" data-save="pickup_cutoff_hours" data-from="setCutoff">Save</button></div>
       </div>
+
+      <div class="setrow" style="margin-top:16px">
+        <div>
+          <label class="fld" for="setGroom">Grooming block</label>
+          <p class="muted small" style="margin:0">Hours a campervan is held back for cleaning after it comes in, unless the next pick up is sooner. A groomer marking the job finished releases it early, within five minutes. Set to <strong>0</strong> to switch it off.</p>
+        </div>
+        <div><input type="number" id="setGroom" min="0" max="72" step="0.5"></div>
+        <div><button class="btn" type="button" data-save="grooming_block_hours" data-from="setGroom">Save</button></div>
+      </div>
     </div>
 
     <div class="card">
@@ -1475,6 +1484,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         put('setTurnaround', s.turnaround_hours, 0);
         put('setMinHire', s.min_hire_days, 1);
         put('setCutoff', s.pickup_cutoff_hours, 24);
+        put('setGroom', s.grooming_block_hours, 0);
         var on = String(s.booking_enabled || 'no').toLowerCase() === 'yes';
         $('setBookState').textContent = on ? 'Open' : 'Closed';
       })
