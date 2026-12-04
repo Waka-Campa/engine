@@ -365,7 +365,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       </div>
       <div class="table-wrap">
         <table class="list">
-          <thead><tr><th>Reference</th><th>Status</th><th>Vehicle</th><th>Campervan</th><th>Pick up</th><th>Drop off</th><th>Hirer</th><th>Money</th><th>RCM</th><th></th></tr></thead>
+          <thead><tr><th>Booking</th><th>Reference</th><th>Status</th><th>Vehicle</th><th>Campervan</th><th>Pick up</th><th>Drop off</th><th>Hirer</th><th>Money</th><th>RCM</th><th></th></tr></thead>
           <tbody id="qBody"></tbody>
         </table>
       </div>
@@ -912,7 +912,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 
   function loadQueue() {
     showErr('queueErr', '');
-    $('qBody').innerHTML = '<tr><td colspan="10" class="muted">Loading…</td></tr>';
+    $('qBody').innerHTML = '<tr><td colspan="11" class="muted">Loading…</td></tr>';
     Promise.all([
       call('admin-booking-queue', { token: token, action: 'list' }),
       call('admin-payments', { token: token, action: 'list' })
@@ -956,7 +956,10 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           var money_btn = r.status === 'cancelled' ? '' :
             '<button class="btn secondary" type="button" data-payref="' + esc(r.ref) + '">Payment</button> ';
 
-          return '<tr><td><strong>' + esc(r.ref) + '</strong></td>' +
+          /* The number the customer quotes comes first, because that is what
+             they say on the phone. The reference is ours and sits beside it. */
+          return '<tr><td><strong>' + (r.booking_no ? esc(String(r.booking_no)) : '<span class="muted">—</span>') + '</strong></td>' +
+            '<td class="muted small">' + esc(r.ref) + '</td>' +
             '<td>' + esc(r.status) + '</td>' +
             '<td>' + esc(r.fleetno || '') + '</td>' +
             '<td>' + esc(r.category || '') + '</td>' +
@@ -1082,7 +1085,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     var opts = PAY_METHODS.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('');
     var totalVal = s.agreed_total ? String(s.agreed_total) : '';
 
-    return '<tr class="paypanel" data-paypanel="' + esc(r.ref) + '" hidden><td colspan="10">' +
+    return '<tr class="paypanel" data-paypanel="' + esc(r.ref) + '" hidden><td colspan="11">' +
       '<div class="card" style="margin:0">' +
       '<h3 style="margin-top:0">Payments on ' + esc(r.ref) + '</h3>' +
       '<div class="table-wrap"><table class="list"><thead><tr><th>When</th><th>Amount</th><th>Method</th><th>Reference</th><th>Taken by</th><th>RCM</th><th></th></tr></thead><tbody>' +
