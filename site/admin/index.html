@@ -197,6 +197,14 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 .bar .who { font-weight:600; overflow:hidden; text-overflow:ellipsis; }
 .bar .back { margin-left:6px; color:rgba(0,0,0,.62); overflow:hidden; text-overflow:ellipsis; }
 .bar.narrow { padding:0 2px; }
+/* A booking nobody has allocated can be picked up and put on another camper.
+   The grab cursor is the only invitation it needs. */
+.bar.movable { cursor:grab; }
+.bar.movable:active { cursor:grabbing; }
+.bar.dragging { opacity:.45; }
+.bar.moved { outline:2px solid #111; outline-offset:-2px; box-shadow:0 0 0 2px rgba(255,255,255,.6) inset; }
+.sh-row.droptarget .sh-track { background:rgba(37,99,235,.14); outline:2px dashed rgba(37,99,235,.75); outline-offset:-2px; }
+.sh-row.droptarget .sh-label { background:rgba(37,99,235,.14); }
 /* Today sits as one red rule straight down the sheet, as RCM draws it. */
 .sh-today { position:absolute; top:0; bottom:0; width:2px; background:#d9342b; z-index:2; pointer-events:none; }
 .sh-grp {
@@ -297,6 +305,14 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <label title="Vehicles Ops has taken off sale from our side"><input type="checkbox" id="tgService" checked><span class="sw s-S"></span>Out of service</label>
         <label><input type="checkbox" id="tgOneWay"><span>One-way only</span></label>
         <label><input type="checkbox" id="tgOnRequest"><span>On request only</span></label>
+      </div>
+
+      <div id="shPlan" class="alert" hidden style="margin-bottom:10px">
+        <div id="shPlanWhat"></div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" type="button" id="shPlanSave">Save this</button>
+          <button class="btn ghost" type="button" id="shPlanUndo">Put it back</button>
+        </div>
       </div>
 
       <div class="sheet-wrap" id="shWrap"><div class="sh-inner" id="shInner"></div></div>
@@ -1212,11 +1228,184 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         });
         sheetFilled = true;
       }
+      shBase = d;
+      shPins = {}; shMoved = {}; showPlan(null);
+      stampRefs(shBase);
       renderSheet(d);
     }).catch(function (err) {
       showErr('sheetErr', err.message); $('shInner').innerHTML = '';
     });
   }
+
+  /* ---------------- moving a booking to another campervan ----------------
+     The sheet is where Ops already thinks about the fleet, so this is where
+     the decision belongs. Drag a booking onto another campervan and the
+     engine pins it there and lays the rest of the season out again, closing
+     the gaps the move opens. Nothing is written until it is saved. */
+
+  var shBase = null, shPins = {}, shMoved = {}, shPlanMoves = [], shDragRef = null;
+
+  /* A booking keeps its name even after it has been moved twice, which is the
+     only way successive drags can compose into one plan. */
+  function stampRefs(d) {
+    (d.vehicles || []).forEach(function (v) {
+      (v.spans || []).forEach(function (sp) {
+        if (!sp._ref) sp._ref = sp.resno ? String(sp.resno) : 'U:' + v.fleetno + ':' + sp.from;
+        if (!sp._home) sp._home = v.fleetno;
+      });
+    });
+  }
+
+  function cloneSheet(d) {
+    var c = JSON.parse(JSON.stringify(d));
+    stampRefs(c);
+    return c;
+  }
+
+  function showPlan(text) {
+    var box = $('shPlan');
+    if (!text) { box.hidden = true; return; }
+    $('shPlanWhat').innerHTML = text;
+    box.hidden = false;
+  }
+
+  /* Lay the server's plan over a fresh copy of the sheet, so a drag is always
+     measured from where things really are and never from a previous preview. */
+  function previewMoves(moves) {
+    var copy = cloneSheet(shBase);
+    var byVan = {};
+    (copy.vehicles || []).forEach(function (v) { byVan[v.fleetno] = v; });
+    shMoved = {};
+    moves.forEach(function (m) {
+      var from = byVan[m.fr], to = byVan[m.to];
+      if (!from || !to) return;
+      var i = (from.spans || []).findIndex(function (sp) { return sp._ref === m.r; });
+      if (i < 0) return;
+      var sp = from.spans.splice(i, 1)[0];
+      to.spans = (to.spans || []).concat([sp]);
+      to.spans.sort(function (a, b) { return String(a.from).localeCompare(String(b.from)); });
+      shMoved[m.r] = true;
+    });
+    renderSheet(copy);
+  }
+
+  function askForPlan() {
+    var pins = Object.keys(shPins).map(function (r) { return { ref: r, fleetno: shPins[r] }; });
+    showPlan('<em>Working out what else has to move…</em>');
+    call('admin-reshuffle', { token: token, from: $('shFrom').value || undefined, months: 12, pins: pins })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          /* A refusal is the useful answer here, so say it and put the sheet
+             back the way it was rather than leaving a half moved booking. */
+          delete shPins[shDragRef];
+          showPlan('<strong>That will not work.</strong> ' + esc((d && d.error) || 'The plan could not be worked out.') +
+            (Object.keys(shPins).length ? '' : ' Nothing has been changed.'));
+          if (!Object.keys(shPins).length) { shMoved = {}; renderSheet(shBase); }
+          return;
+        }
+        shPlanMoves = d.moves || [];
+        previewMoves(shPlanMoves);
+        var mine = shPlanMoves.filter(function (m) { return !m.because_of_pin; }).length;
+        var knock = shPlanMoves.length - mine;
+        var bits = [];
+        bits.push('<strong>' + mine + (mine === 1 ? ' booking' : ' bookings') + ' moved by hand.</strong>');
+        bits.push(knock
+          ? knock + (knock === 1 ? ' other booking has' : ' other bookings have') + ' shifted to close the gap.'
+          : 'Nothing else had to move.');
+        if (d.counted && d.counted.unplaced) {
+          bits.push('<strong>' + d.counted.unplaced + ' would no longer fit anywhere.</strong>');
+        }
+        if (d.checked && d.checked.ok === false) {
+          bits.push('<strong>The check failed, so this one is not safe to save.</strong>');
+        }
+        bits.push('<span class="muted">The free counts along the bottom refresh when you save.</span>');
+        showPlan(bits.join(' '));
+        $('shPlanSave').disabled = !!(d.checked && d.checked.ok === false);
+      })
+      .catch(function (err) {
+        delete shPins[shDragRef];
+        showPlan('<strong>That will not work.</strong> ' + esc(err.message || 'The plan could not be worked out.'));
+      });
+  }
+
+  $('shInner').addEventListener('dragstart', function (e) {
+    var bar = e.target.closest ? e.target.closest('.bar[data-ref]') : null;
+    if (!bar) return;
+    shDragRef = bar.getAttribute('data-ref');
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', shDragRef); } catch (err) {}
+    bar.classList.add('dragging');
+  });
+
+  $('shInner').addEventListener('dragend', function (e) {
+    var bar = e.target.closest ? e.target.closest('.bar') : null;
+    if (bar) bar.classList.remove('dragging');
+  });
+
+  $('shInner').addEventListener('dragover', function (e) {
+    if (!shDragRef) return;
+    var row = e.target.closest ? e.target.closest('.sh-row[data-van]') : null;
+    if (!row) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (shHover !== row) {
+      if (shHover) shHover.classList.remove('droptarget');
+      shHover = row; row.classList.add('droptarget');
+    }
+  });
+
+  var shHover = null;
+
+  $('shInner').addEventListener('drop', function (e) {
+    if (!shDragRef) return;
+    var row = e.target.closest ? e.target.closest('.sh-row[data-van]') : null;
+    if (!row) return;
+    e.preventDefault();
+    if (shHover) { shHover.classList.remove('droptarget'); shHover = null; }
+    var van = row.getAttribute('data-van');
+    shPins[shDragRef] = van;
+    askForPlan();
+    shDragRef = null;
+  });
+
+  $('shPlanUndo').addEventListener('click', function () {
+    shPins = {}; shMoved = {}; shPlanMoves = [];
+    showPlan(null);
+    if (shBase) renderSheet(shBase);
+  });
+
+  $('shPlanSave').addEventListener('click', function () {
+    if (!shPlanMoves.length) { showPlan(null); return; }
+    var btn = $('shPlanSave');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    var spanOf = {};
+    (shBase.vehicles || []).forEach(function (v) {
+      (v.spans || []).forEach(function (sp) { spanOf[sp._ref] = sp; });
+    });
+    var placements = shPlanMoves.map(function (m) {
+      return {
+        ref: m.r, fleetno: m.to,
+        /* What a person chose stays chosen. What the engine worked out to
+           make room, it may work out differently tomorrow. */
+        pinned: !!shPins[m.r],
+        pickup_iso: (spanOf[m.r] || {}).from || '',
+        note: shPins[m.r] ? 'moved on the sheet' : 'shifted to make room'
+      };
+    });
+    call('admin-allocation-set', { token: token, placements: placements, by: 'availability sheet' })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          showPlan('<strong>Not saved.</strong> ' + esc((d && d.error) || 'Something went wrong.'));
+          return;
+        }
+        shPins = {}; shMoved = {}; shPlanMoves = [];
+        showPlan(null);
+        loadSheet();
+        toast(d.saved + (d.saved === 1 ? ' booking saved.' : ' bookings saved.'));
+      })
+      .catch(function (err) { showPlan('<strong>Not saved.</strong> ' + esc(err.message)); })
+      .then(function () { btn.disabled = false; btn.textContent = 'Save this'; });
+  });
 
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1351,7 +1540,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         html += '<div class="sh-grp" style="width:' + (LABEL_W + trackW) + 'px">' + esc(group) + '</div>';
       }
 
-      html += '<div class="sh-row"><div class="sh-label" style="width:' + LABEL_W + 'px">' +
+      html += '<div class="sh-row" data-van="' + esc(v.fleetno) + '"><div class="sh-label" style="width:' + LABEL_W + 'px">' +
         '<span class="fno">' + esc(v.fleetno) + '</span> <span class="mark">' + esc(markToCode[v.where.charAt(0)] || '') + '</span>' +
         '<span class="sub">' + esc(v.make_model || v.rego) + '</span></div>' +
         '<div class="sh-track" style="width:' + trackW + 'px">';
@@ -1371,8 +1560,13 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         if (a === null || b === null || b < a) return;
         var w = (b - a + 1) * cw - 2;
         var back = sp.code !== 'S' && sp.to_code && sp.to_code !== '?' ? 'back ' + sp.to_code : '';
+        /* A booking nobody has allocated yet is the only kind we may move.
+           Anything out, allocated or in the workshop stays where it is. */
+        var free = !sp.resno && sp.code === 'R';
         html += '<div class="bar b-' + sp.code + (w < 54 ? ' narrow' : '') +
+          (free ? ' movable' : '') + (shMoved[sp._ref] ? ' moved' : '') +
           '" data-sp="' + esc(JSON.stringify(sp)) + '" data-code="' + esc(sp.code) + '"' +
+          (free ? ' draggable="true" data-ref="' + esc(sp._ref) + '"' : '') +
           ' style="left:' + (a * cw + 1) + 'px;width:' + w + 'px">';
         if (w >= 46) {
           html += '<span class="who">' + esc(sp.hirer || '—') + '</span>';
