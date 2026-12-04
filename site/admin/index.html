@@ -243,7 +243,6 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     <nav class="nav" id="nav" hidden>
       <button type="button" data-tab="sheet" class="active">Availability</button>
       <button type="button" data-tab="queue">Bookings</button>
-      <button type="button" data-tab="alloc">Allocation</button>
       <button type="button" data-tab="fleet">Out of service</button>
       <button type="button" data-tab="rates">Rates</button>
       <button type="button" data-tab="settings">Settings</button>
@@ -392,94 +391,6 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         </table>
       </div>
       <p class="muted small" id="obEmpty" hidden style="margin-top:12px">No campers are off sale. Everything on the fleet is sellable.</p>
-    </div>
-  </section>
-
-  <!-- Allocation -->
-  <section id="allocView" hidden>
-    <div class="card">
-      <div class="head">
-        <div>
-          <h2>Who gets which van</h2>
-          <p class="muted small">The engine sells by category and holds a contingency back. It never says which van, so somebody still has to decide, and through summer that decision is the difference between a full fleet and a booking we cannot honour. This works the whole year out in one pass and tells you what to change.</p>
-        </div>
-        <div class="stat"><div><div class="k">Worked out</div><div class="v" id="alWhen">—</div></div></div>
-      </div>
-
-      <div id="allocErr" class="alert bad" hidden></div>
-
-      <div class="sheet-controls">
-        <div><label class="fld" for="alFrom">From</label><input type="date" id="alFrom"></div>
-        <div><label class="fld" for="alMonths">Months ahead</label>
-          <select id="alMonths"><option>3</option><option>6</option><option selected>12</option><option>18</option></select>
-        </div>
-        <div style="align-self:end;flex:1 1 300px;min-width:240px"><label class="small"><input type="checkbox" id="alFresh"> start from nothing, ignore the van each booking sits on</label></div>
-        <div style="align-self:end;flex:0 0 auto"><button class="btn" type="button" id="alRun">Work out a plan</button></div>
-      </div>
-      <p class="muted small" style="margin-top:8px">Nothing here changes a booking. It is a plan on paper until somebody acts on it.</p>
-    </div>
-
-    <div id="alResult" hidden>
-      <div class="card">
-        <div class="head"><div><h2>What came out</h2></div></div>
-        <div class="sheet-controls" id="alStats"></div>
-        <p id="alVerdict" class="small" style="margin-top:10px"></p>
-        <p class="muted small" id="alExisting" hidden style="margin-top:6px"></p>
-      </div>
-
-      <div class="card" id="alUnplCard" hidden>
-        <div class="head"><div><h2>Would not fit</h2></div>
-          <div class="stat"><div><div class="k">Bookings</div><div class="v" id="alUnplCount">0</div></div></div></div>
-        <div class="table-wrap">
-          <table class="list"><thead><tr><th>Booking</th><th>Campervan</th><th>Pick-up</th><th>From</th><th>Why not</th></tr></thead>
-          <tbody id="alUnplBody"></tbody></table>
-        </div>
-      </div>
-
-      <div class="card" id="alMovesCard" hidden>
-        <div class="head"><div><h2>Vans to change</h2>
-          <p class="muted small">Allocate these to the van on the right, about 7 days before pick-up, the way the team already does it.</p></div>
-          <div class="stat"><div><div class="k">Changes</div><div class="v" id="alMovesCount">0</div></div></div></div>
-        <div class="table-wrap">
-          <table class="list"><thead><tr><th>Done</th><th>Booking</th><th>Pick-up</th><th>Sitting on</th><th>Put it on</th></tr></thead>
-          <tbody id="alMovesBody"></tbody></table>
-        </div>
-      </div>
-
-      <div class="card" id="alRelCard" hidden>
-        <div class="head"><div><h2>Vans to drive somewhere</h2></div>
-          <div class="stat"><div><div class="k">Trips</div><div class="v" id="alRelCount">0</div></div></div></div>
-        <div class="table-wrap">
-          <table class="list"><thead><tr><th>Van</th><th>From</th><th>To</th><th>Free from</th><th>Needed by</th><th>Days to do it</th></tr></thead>
-          <tbody id="alRelBody"></tbody></table>
-        </div>
-      </div>
-
-      <div class="card" id="alUpCard" hidden>
-        <div class="head"><div><h2>Moves up a category</h2>
-          <p class="muted small">Anything marked as needing agreement is a phone call before it is a fact.</p></div>
-          <div class="stat"><div><div class="k">Upgrades</div><div class="v" id="alUpCount">0</div></div></div></div>
-        <div class="table-wrap">
-          <table class="list"><thead><tr><th>Booking</th><th>Into</th><th>Van</th><th>Agreement</th><th>Price</th><th>Why</th></tr></thead>
-          <tbody id="alUpBody"></tbody></table>
-        </div>
-      </div>
-
-      <div class="card" id="alDelayCard" hidden>
-        <div class="head"><div><h2>Pick-ups to push back</h2></div>
-          <div class="stat"><div><div class="k">Pick-ups</div><div class="v" id="alDelayCount">0</div></div></div></div>
-        <div class="table-wrap">
-          <table class="list"><thead><tr><th>Booking</th><th>Van</th><th>Was</th><th>Now</th><th>Later by</th></tr></thead>
-          <tbody id="alDelayBody"></tbody></table>
-        </div>
-      </div>
-
-      <div class="card">
-        <details>
-          <summary><strong>The whole plan, van by van</strong></summary>
-          <div id="alVans" style="margin-top:12px"></div>
-        </details>
-      </div>
     </div>
   </section>
 
@@ -838,7 +749,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     $('nav').hidden = !on;
     $('signout').hidden = !on;
     if (!on) {
-      ['sheetView', 'queueView', 'allocView', 'fleetView', 'ratesView', 'settingsView']
+      ['sheetView', 'queueView', 'fleetView', 'ratesView', 'settingsView']
         .forEach(function (v) { $(v).hidden = true; });
     }
   }
@@ -880,13 +791,11 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     });
     $('sheetView').hidden = name !== 'sheet';
     $('queueView').hidden = name !== 'queue';
-    $('allocView').hidden = name !== 'alloc';
     $('fleetView').hidden = name !== 'fleet';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
     if (name === 'sheet') loadSheet();
     if (name === 'queue') loadQueue();
-    if (name === 'alloc') readyAlloc();
     if (name === 'fleet') loadBlocks();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
@@ -1180,156 +1089,6 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         loadQueue();
       })
       .catch(function (err) { showErr('queueErr', err.message); b.disabled = false; });
-  });
-
-  /* ---------------- allocation ---------------- */
-  /* The plan is advice, not a record. Nothing here writes to a booking, so a
-     tick is only a note to whoever is working the list, kept in this browser.
-     The moment it starts deciding things for real it needs to live in a table
-     instead, and that is a deliberate next step rather than an oversight. */
-
-  var alData = null;
-
-  function alTicks(key) {
-    try { return JSON.parse(localStorage.getItem('wc_alloc_' + key) || '{}'); } catch (e) { return {}; }
-  }
-  function alTick(key, ref, on) {
-    var all = alTicks(key);
-    if (on) all[ref] = 1; else delete all[ref];
-    try { localStorage.setItem('wc_alloc_' + key, JSON.stringify(all)); } catch (e) {}
-  }
-
-  function readyAlloc() {
-    if (!$('alFrom').value) {
-      var d = new Date(); d.setDate(d.getDate() - 1);
-      $('alFrom').value = d.toISOString().slice(0, 10);
-    }
-  }
-
-  function alDate(t) {
-    if (!t) return '—';
-    var d = String(t).slice(0, 10).split('-'), hm = String(t).slice(11, 16);
-    return d[2] + '/' + d[1] + (hm ? ' ' + hm : '');
-  }
-
-  function alStat(k, v, note) {
-    return '<div><div class="k">' + esc(k) + '</div><div class="v">' + esc(String(v)) + '</div>' +
-      (note ? '<div class="muted small">' + esc(note) + '</div>' : '') + '</div>';
-  }
-
-  function paintAlloc(d) {
-    alData = d;
-    var key = d.asof + (d.chose_from_nothing ? '-fresh' : '');
-    var c = d.counted;
-    $('alWhen').textContent = alDate(d.asof);
-    $('alStats').innerHTML =
-      '<div class="stat">' + alStat('Fleet', d.fleet, 'vans we can use') + '</div>' +
-      '<div class="stat">' + alStat('Bookings in the window', c.bookings) + '</div>' +
-      '<div class="stat">' + alStat('Needed a van', c.to_allocate) + '</div>' +
-      '<div class="stat">' + alStat('Would not fit', c.unplaced, c.unplaced ? 'these are the ones to worry about' : 'every booking has a van') + '</div>';
-
-    /* The checker is separate code that reads the plan back and tries to break
-       it. Saying so plainly is the point: a plan nobody checked is a guess. */
-    var v = $('alVerdict');
-    if (d.checked.ok) {
-      v.innerHTML = '<strong>Checked and clean.</strong> Separate code read this plan back and found no overlapping hires, no turnaround too short, no van starting a hire away from where it is, and nothing already allocated moved.';
-      v.className = 'small';
-    } else {
-      v.innerHTML = '<strong>The check failed, so do not work from this.</strong><br>' +
-        d.checked.faults.slice(0, 8).map(esc).join('<br>');
-      v.className = 'small alert bad';
-    }
-    var was = $('alExisting');
-    if (d.checked.already_true && d.checked.already_true.length) {
-      was.hidden = false;
-      was.innerHTML = 'Already true before we started, and not something this plan caused: ' +
-        d.checked.already_true.slice(0, 6).map(esc).join('; ');
-    } else { was.hidden = true; }
-
-    var unpl = d.unplaced || [];
-    $('alUnplCard').hidden = !unpl.length;
-    $('alUnplCount').textContent = unpl.length;
-    $('alUnplBody').innerHTML = unpl.map(function (u) {
-      return '<tr><td>' + esc(u.n || u.r) + '</td><td>' + esc(u.c) + '</td><td>' + esc(alDate(u.s)) +
-        '</td><td>' + esc(u.f) + '</td><td class="muted small">' + esc(u.why || '') + '</td></tr>';
-    }).join('');
-
-    var ticks = alTicks(key);
-    var moves = d.moves || [];
-    $('alMovesCard').hidden = !moves.length;
-    $('alMovesCount').textContent = moves.length;
-    $('alMovesBody').innerHTML = moves.map(function (m) {
-      var b = (d.books_by_ref && d.books_by_ref[m.r]) || null;
-      return '<tr><td><input type="checkbox" data-altick="' + esc(m.r) + '"' + (ticks[m.r] ? ' checked' : '') + '></td>' +
-        '<td>' + esc(m.n || m.r) + '</td><td>' + esc(alDate(m.when || (b && b.s) || '')) + '</td>' +
-        '<td>' + esc(m.fr || 'nothing yet') + '</td><td><strong>' + esc(m.to) + '</strong></td></tr>';
-    }).join('');
-
-    var rels = d.relocations || [];
-    $('alRelCard').hidden = !rels.length;
-    $('alRelCount').textContent = rels.length;
-    $('alRelBody').innerHTML = rels.map(function (r) {
-      return '<tr><td>' + esc(r.van) + '</td><td>' + esc(r.fr) + '</td><td>' + esc(r.to) + '</td>' +
-        '<td>' + esc(alDate(r.free)) + '</td><td>' + esc(alDate(r.need)) + '</td>' +
-        '<td>' + esc(String(r.allow)) + (r.inter ? ', between islands' : '') + '</td></tr>';
-    }).join('');
-
-    var ups = d.upgrades || [];
-    $('alUpCard').hidden = !ups.length;
-    $('alUpCount').textContent = ups.length;
-    $('alUpBody').innerHTML = ups.map(function (u) {
-      var price = u.kind === 'paid' ? 'they pay $' + u.topup
-        : u.kind === 'free' ? 'free to them'
-        : 'not worked out';
-      return '<tr><td>' + esc(u.r) + '</td><td>' + esc(u.to) + '</td><td>' + esc(u.van || '') + '</td>' +
-        '<td>' + (u.consent ? 'ask them first' : 'no') + '</td><td>' + esc(price) + '</td>' +
-        '<td class="muted small">' + esc(u.why || '') + '</td></tr>';
-    }).join('');
-
-    var dls = d.delays || [];
-    $('alDelayCard').hidden = !dls.length;
-    $('alDelayCount').textContent = dls.length;
-    $('alDelayBody').innerHTML = dls.map(function (x) {
-      return '<tr><td>' + esc(x.r) + '</td><td>' + esc(x.van) + '</td><td>' + esc(alDate(x.was || '')) +
-        '</td><td>' + esc(alDate(x.new)) + '</td><td>' + esc(String(x.h)) + 'h</td></tr>';
-    }).join('');
-
-    var vans = d.vans || {};
-    $('alVans').innerHTML = Object.keys(vans).sort().map(function (v) {
-      return '<p class="small" style="margin:4px 0"><strong>' + esc(v) + '</strong> <span class="muted">' +
-        (vans[v].length ? esc(vans[v].join(', ')) : 'nothing booked') + '</span></p>';
-    }).join('');
-
-    $('alResult').hidden = false;
-  }
-
-  document.addEventListener('change', function (e) {
-    var t = e.target.closest ? e.target.closest('[data-altick]') : null;
-    if (!t || !alData) return;
-    alTick(alData.asof + (alData.chose_from_nothing ? '-fresh' : ''), t.getAttribute('data-altick'), t.checked);
-  });
-
-  $('alRun').addEventListener('click', function () {
-    showErr('allocErr', '');
-    var btn = $('alRun');
-    btn.disabled = true; btn.textContent = 'Working it out…';
-    call('admin-reshuffle', {
-      token: token,
-      from: $('alFrom').value || undefined,
-      months: Number($('alMonths').value) || 12,
-      ignore_suggestions: $('alFresh').checked
-    }).then(function (d) {
-      if (!d || d.ok !== true) {
-        showErr('allocErr', (d && d.error) || 'The plan could not be worked out.');
-        $('alResult').hidden = true;
-        return;
-      }
-      paintAlloc(d);
-    }).catch(function (err) {
-      showErr('allocErr', err.message || 'The plan could not be worked out.');
-    }).then(function () {
-      btn.disabled = false; btn.textContent = 'Work out a plan';
-    });
   });
 
   /* ---------------- out of service ---------------- */
