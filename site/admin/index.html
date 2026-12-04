@@ -1307,11 +1307,19 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         previewMoves(shPlanMoves);
         var mine = shPlanMoves.filter(function (m) { return !m.because_of_pin; }).length;
         var knock = shPlanMoves.length - mine;
+        var shown = Object.keys(shMoved).length;
+        var hidden = shPlanMoves.length - shown;
         var bits = [];
         bits.push('<strong>' + mine + (mine === 1 ? ' booking' : ' bookings') + ' moved by hand.</strong>');
         bits.push(knock
           ? knock + (knock === 1 ? ' other booking has' : ' other bookings have') + ' shifted to close the gap.'
           : 'Nothing else had to move.');
+        /* A move three months out is still a move, and it would be dishonest
+           to count it and then not say you cannot see it. */
+        if (hidden > 0) {
+          bits.push('<strong>' + hidden + ' of them ' + (hidden === 1 ? 'is' : 'are') +
+            ' outside the dates on screen.</strong> Widen the To date to see ' + (hidden === 1 ? 'it' : 'them') + '.');
+        }
         if (d.counted && d.counted.unplaced) {
           bits.push('<strong>' + d.counted.unplaced + ' would no longer fit anywhere.</strong>');
         }
@@ -1388,7 +1396,9 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         /* What a person chose stays chosen. What the engine worked out to
            make room, it may work out differently tomorrow. */
         pinned: !!shPins[m.r],
-        pickup_iso: (spanOf[m.r] || {}).from || '',
+        /* The booking's own name carries its pick-up, which is what we fall
+           back on for the ones that moved outside the dates on screen. */
+        pickup_iso: (spanOf[m.r] || {}).from || (String(m.r).indexOf('U:') === 0 ? String(m.r).split(':').slice(2).join(':') : ''),
         note: shPins[m.r] ? 'moved on the sheet' : 'shifted to make room'
       };
     });
