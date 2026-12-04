@@ -486,6 +486,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <option value="secCampervans">Campervans</option>
         <option value="secSources">Rental sources</option>
         <option value="secCharges">Charges</option>
+        <option value="secRoutes">Route charges</option>
         <option value="secExtras">Extra fees</option>
         <option value="secTurnaround">Turnaround</option>
         <option value="secContingency">Holding back and overbooking</option>
@@ -630,6 +631,29 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <h2>Charges</h2>
       <p class="muted small">What goes on a quote, and for how much. A change here moves the price on the next search. Switching one off takes the line off the quote entirely.</p>
       <div id="chargeBody"></div>
+    </div>
+
+    <div class="card" id="secRoutes">
+      <div class="head">
+        <div>
+          <h2>Route charges</h2>
+          <p class="muted small" style="margin:0">What a particular pick up and drop off pair carries. Rental Car Manager holds one row per route rather than a flat one-way rule, and the two are not the same. A pair with no row here carries nothing, which is how Christchurch to Auckland is free while the fleet needs to come north.</p>
+        </div>
+        <div class="stat"><div><div class="k">Routes charged</div><div class="v" id="rtCount">&mdash;</div></div></div>
+      </div>
+      <div id="rtBody"></div>
+      <details class="addbox">
+        <summary>Charge another route</summary>
+        <div class="addgrid">
+          <div><label class="fld" for="rtNewPickup">Pick up</label><select id="rtNewPickup"></select></div>
+          <div><label class="fld" for="rtNewDropoff">Drop off</label><select id="rtNewDropoff"></select></div>
+          <div style="flex:1;min-width:200px"><label class="fld" for="rtNewFee">Charge</label><select id="rtNewFee"></select></div>
+          <div><label class="fld" for="rtNewFrom">From</label><input type="date" id="rtNewFrom"></div>
+          <div><label class="fld" for="rtNewTo">To</label><input type="date" id="rtNewTo"></div>
+          <div style="align-self:flex-end"><button class="btn" type="button" id="rtAdd">Add it</button></div>
+        </div>
+        <p class="muted small">Leave the dates empty for a charge that always applies. A row with dates wins over one without while those dates are running, so a seasonal charge can sit on top of the standing one without the standing one being edited.</p>
+      </details>
     </div>
 
     <div class="card" id="secExtras">
@@ -1689,6 +1713,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         paintSources();
         paintCharges();
         paintExtras();
+        paintRoutes();
         paintTurnaround();
         paintContingency();
         paintSeasons();
@@ -1820,6 +1845,43 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           '<td><label class="small"><input type="checkbox" data-cf="in_quote" data-key="' + esc(c.fee_key) + '"' + (c.in_quote ? ' checked' : '') + '> yes</label></td>' +
           '<td><button class="btn secondary" type="button" data-savefee="' + esc(c.fee_key) + '">Save</button></td></tr>';
       }).join('') + '</tbody></table></div>';
+  }
+
+  function paintRoutes() {
+    var el = $('rtBody');
+    if (!el || !cfgData) return;
+    var rs = cfgData.routes || [];
+    var on = rs.filter(function (r) { return r.active; }).length;
+    if ($('rtCount')) $('rtCount').textContent = on + ' of ' + rs.length;
+
+    var brs = (cfgData.branches || []).filter(function (b) { return b.active; });
+    var fill = function (id, opts) {
+      var sel = $(id);
+      if (sel && !sel.options.length) sel.innerHTML = opts;
+    };
+    fill('rtNewPickup', brs.map(function (b) { return '<option value="' + esc(b.slug) + '">' + esc(b.label) + '</option>'; }).join(''));
+    fill('rtNewDropoff', brs.map(function (b) { return '<option value="' + esc(b.slug) + '">' + esc(b.label) + '</option>'; }).join(''));
+    fill('rtNewFee', (cfgData.charges || []).map(function (c) { return '<option value="' + esc(c.fee_key) + '">' + esc(c.label) + '</option>'; }).join(''));
+
+    if (!rs.length) { el.innerHTML = '<p class="muted small">No route carries a charge. Every hire is priced on the days alone.</p>'; return; }
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
+      '<th>Route</th><th>Charge</th><th>Campervan</th><th>Dates</th><th>In use</th><th></th></tr></thead><tbody>' +
+      rs.map(function (r) {
+        var k = esc(r.rkey);
+        return '<tr' + (r.active ? '' : ' class="muted"') + '>' +
+          '<td><strong>' + esc(r.pickup_label) + '</strong> to <strong>' + esc(r.dropoff_label) + '</strong></td>' +
+          '<td><select style="max-width:220px" data-rtf="fee_key" data-key="' + k + '">' +
+            (cfgData.charges || []).map(function (c) {
+              return '<option value="' + esc(c.fee_key) + '"' + (c.fee_key === r.fee_key ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+            }).join('') + '</select></td>' +
+          '<td>' + (r.category_label ? esc(r.category_label) : '<span class="muted small">any</span>') + '</td>' +
+          '<td>' + (r.from_date || r.to_date
+            ? '<span class="small">' + esc(r.from_date || 'any') + ' to ' + esc(r.to_date || 'any') + '</span>'
+            : '<span class="muted small">always</span>') + '</td>' +
+          '<td><label class="small"><input type="checkbox" data-rtf="active" data-key="' + k + '"' + (r.active ? ' checked' : '') + '> yes</label></td>' +
+          '<td><button class="btn secondary" type="button" data-savert="' + k + '">Save</button></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small">Switching a route off makes it free, it does not fall back to a one-way fee. There is no flat one-way rule any more.</p>';
   }
 
   function paintExtras() {
@@ -1974,6 +2036,24 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       saveConfig({ action: 'source.add',
         label: ($('srcNewLabel') || {}).value, on_web: !!($('srcNewWeb') || {}).checked },
         e.target.closest('#srcAdd'));
+      return;
+    }
+    var rt = e.target.closest('[data-savert]');
+    if (rt) {
+      var rk = rt.getAttribute('data-savert');
+      var g = function (n) { return q('[data-rtf="' + n + '"][data-key="' + rk + '"]') || {}; };
+      var row = ((cfgData && cfgData.routes) || []).filter(function (x) { return x.rkey === rk; })[0] || {};
+      saveConfig({ action: 'route.set', rkey: rk,
+        pickup: row.pickup, dropoff: row.dropoff,
+        fee_key: g('fee_key').value, active: !!g('active').checked }, rt);
+      return;
+    }
+    if (e.target.closest('#rtAdd')) {
+      saveConfig({ action: 'route.add',
+        pickup: ($('rtNewPickup') || {}).value, dropoff: ($('rtNewDropoff') || {}).value,
+        fee_key: ($('rtNewFee') || {}).value,
+        from_date: ($('rtNewFrom') || {}).value || '',
+        to_date: ($('rtNewTo') || {}).value || '' }, e.target.closest('#rtAdd'));
       return;
     }
     var ex = e.target.closest('[data-savexf]');
