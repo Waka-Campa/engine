@@ -370,7 +370,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     <div class="card">
       <h2>Take a camper off sale</h2>
       <p class="muted small">Use this when a van cannot be hired: workshop, repair, breakdown, anything. The booking engine stops offering it for those dates straight away, and it shows on the availability sheet as out of service.</p>
-      <p class="muted small"><strong>While Rental Car Manager is down, do not block the van in RCM.</strong> We cannot see blocks made there, so the engine would keep selling it.</p>
+      <p class="muted small"><strong>Block it here, not in Rental Car Manager.</strong> This is the record now. A block made in RCM is invisible to our engine, which would keep selling the van.</p>
 
       <div id="fleetErr" class="alert bad" hidden></div>
 
@@ -407,6 +407,22 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         </table>
       </div>
       <p class="muted small" id="obEmpty" hidden style="margin-top:12px">No campers are off sale. Everything on the fleet is sellable.</p>
+    </div>
+
+    <div class="card" id="obWhoCard" hidden>
+      <div class="head">
+        <div>
+          <h2>Who was on it</h2>
+          <p class="muted small" style="margin:0" id="obWhoSummary"></p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Booking</th><th>Pick-up</th><th>Drop-off</th><th>From</th><th>Was on</th><th>Goes to</th><th>What happened</th></tr></thead>
+          <tbody id="obWhoBody"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="obWhoRule" style="margin-top:10px"></p>
     </div>
   </section>
 
@@ -1224,10 +1240,51 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       $('obAdd').disabled = false;
       if (!d || d.ok !== true) { showErr('fleetErr', (d && d.error) || 'Could not take it off sale.'); return; }
       toast(fleetno + ' taken off sale');
+      var from = $('obFrom').value, to = $('obTo').value;
       $('obFleet').value = ''; $('obNote').value = '';
       loadBlocks();
+      /* Availability stops selling it straight away. The hires already on it
+         are the question nobody used to answer until the small hours. */
+      whoWasOnIt(fleetno, from, to);
     }).catch(function (err) { $('obAdd').disabled = false; showErr('fleetErr', err.message); });
   });
+
+  /* ---------------- who was on the camper we just blocked -------------- */
+
+  function whoWasOnIt(fleetno, from, to) {
+    var card = $('obWhoCard');
+    card.hidden = false;
+    $('obWhoSummary').textContent = 'Working out who is on ' + fleetno + '…';
+    $('obWhoBody').innerHTML = '';
+    $('obWhoRule').textContent = '';
+    call('admin-off-road', { token: token, fleetno: fleetno, from: from, to: to })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          $('obWhoSummary').textContent = (d && d.error) || 'Could not work out who was on it.';
+          return;
+        }
+        $('obWhoSummary').textContent = d.summary || '';
+        $('obWhoBody').innerHTML = (d.bookings || []).map(function (b) {
+          return '<tr><td>' + esc(b.who || b.ref) + (b.ours ? ' <span class="muted small">ours</span>' : '') + '</td>' +
+            '<td>' + esc(String(b.from).slice(0, 10)) + '</td>' +
+            '<td>' + esc(String(b.to).slice(0, 10)) + '</td>' +
+            '<td>' + esc(b.pickup_at || '') + '</td>' +
+            '<td>' + esc(b.was) + '</td>' +
+            '<td>' + (b.to_van ? '<strong>' + esc(b.to_van) + '</strong>' : '<span class="muted">nowhere</span>') + '</td>' +
+            '<td class="muted small">' + esc(b.why || '') + '</td></tr>';
+        }).join('');
+        var rule = d.on_breakdown === 'move_and_tell'
+          ? 'Breakdowns are set to move them and tell you. Anyone with a campervan in the "Goes to" column has already been moved, so they are the ones to ring if they have been told their van.'
+          : d.on_breakdown === 'suggest_only'
+          ? 'Breakdowns are set to work it out and change nothing. Nothing above has been moved. Change that in Settings, Allocation.'
+          : 'Breakdowns are set to leave bookings alone, so nothing was worked out. Change that in Settings, Allocation.';
+        if (!d.applying) rule = 'Allocation is switched off in Settings, so nothing was moved whatever the breakdown rule says.';
+        $('obWhoRule').textContent = rule;
+      })
+      .catch(function (err) {
+        $('obWhoSummary').textContent = err.message || 'Could not work out who was on it.';
+      });
+  }
 
   /* ---------------- availability sheet ---------------- */
   var sheetFilled = false;
