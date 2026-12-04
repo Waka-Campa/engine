@@ -83,6 +83,12 @@ input:focus, select:focus { outline:2px solid var(--accent); outline-offset:0; b
 .btn:hover:not(:disabled) { filter:brightness(1.15); }
 .btn.secondary { background:var(--surface); color:var(--ink); border-color:var(--line); }
 .btn.small { padding:5px 10px; font-size:13px; }
+/* A difference between us and RCM has to be visible without reading. */
+.cfg-diff td { background:var(--warn-soft, #fff4e5); }
+.cfg-diff td:first-child { box-shadow: inset 3px 0 0 var(--sh-res, #f6a24a); }
+/* The portal stretches inputs to fill their column, which a checkbox must not do. */
+label.small input[type="checkbox"] { width:auto; margin-right:6px; vertical-align:middle; }
+label.small { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
 .alert { border-radius:8px; padding:10px 12px; font-size:14px; margin-bottom:12px; }
 .alert.bad { background:var(--bad-soft); color:var(--bad); }
 .alert.warn { background:var(--warn-soft); color:var(--warn); }
@@ -303,17 +309,27 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <div class="head">
         <div>
           <h2>Bookings taken by the page</h2>
-          <p class="muted small" style="margin:0">Each one is holding a specific camper. They go into Rental Car Manager when its API comes back. Cancelling one releases the van straight away.</p>
+          <p class="muted small" style="margin:0">Each one is holding a specific camper. They go into Rental Car Manager when its API comes back. Cancelling one releases the van straight away. Record every payment you take here, so the money is written down somewhere other than memory until RCM can hold it.</p>
         </div>
         <div class="stat">
           <div><div class="k">Holding</div><div class="v" id="qQueued">—</div></div>
           <div><div class="k">In RCM</div><div class="v" id="qWritten">—</div></div>
+          <div><div class="k">Taken</div><div class="v" id="qPaid">—</div></div>
         </div>
       </div>
       <div id="queueErr" class="alert bad" hidden></div>
+      <div class="card" style="margin:0 0 16px">
+        <h3 style="margin-top:0">Find any booking</h3>
+        <p class="muted small">Searches every booking in GoHighLevel, including the ones made before cutover that only exist in Rental Car Manager. Use a surname, an email address or a booking number.</p>
+        <div class="sheet-controls">
+          <div style="flex:1;min-width:200px"><label class="fld" for="bkQ">Search</label><input type="text" id="bkQ" maxlength="60" placeholder="Surname, email or booking number"></div>
+          <div style="align-self:flex-end"><button class="btn" type="button" id="bkGo">Search</button></div>
+        </div>
+        <div id="bkResults"></div>
+      </div>
       <div class="table-wrap">
         <table class="list">
-          <thead><tr><th>Reference</th><th>Status</th><th>Vehicle</th><th>Campervan</th><th>Pick up</th><th>Drop off</th><th>Hirer</th><th>RCM</th><th></th></tr></thead>
+          <thead><tr><th>Reference</th><th>Status</th><th>Vehicle</th><th>Campervan</th><th>Pick up</th><th>Drop off</th><th>Hirer</th><th>Money</th><th>RCM</th><th></th></tr></thead>
           <tbody id="qBody"></tbody>
         </table>
       </div>
@@ -446,10 +462,48 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 
   <!-- Settings -->
   <section id="settingsView" hidden>
+    <div id="setErr" class="alert bad" hidden></div>
+
+    <div class="card">
+      <div class="head">
+        <div>
+          <h2>Booking rules</h2>
+          <p class="muted small" style="margin:0">What our engine enforces when somebody books. These are live: a change here changes what the booking page offers on the next search.</p>
+        </div>
+        <div class="stat"><div><div class="k">Online booking</div><div class="v" id="setBookState">—</div></div></div>
+      </div>
+
+      <div class="setrow" style="margin-bottom:16px">
+        <div>
+          <label class="fld" for="setTurnaround">Turnaround gap</label>
+          <p class="muted small" style="margin:0">Hours a campervan needs between a drop off and the next pick up. Rental Car Manager uses <strong>2.5</strong> for every branch pair.</p>
+        </div>
+        <div><input type="number" id="setTurnaround" min="0" max="72" step="0.5"></div>
+        <div><button class="btn" type="button" data-save="turnaround_hours" data-from="setTurnaround">Save</button></div>
+      </div>
+
+      <div class="setrow" style="margin-bottom:16px">
+        <div>
+          <label class="fld" for="setMinHire">Shortest hire</label>
+          <p class="muted small" style="margin:0">A booking shorter than this is refused.</p>
+        </div>
+        <div><input type="number" id="setMinHire" min="0" max="3650" step="1"></div>
+        <div><button class="btn" type="button" data-save="min_hire_days" data-from="setMinHire">Save</button></div>
+      </div>
+
+      <div class="setrow">
+        <div>
+          <label class="fld" for="setCutoff">Notice before pick up</label>
+          <p class="muted small" style="margin:0">Hours ahead a booking must be made. Inside this, the page tells the customer to call.</p>
+        </div>
+        <div><input type="number" id="setCutoff" min="0" max="3650" step="1"></div>
+        <div><button class="btn" type="button" data-save="pickup_cutoff_hours" data-from="setCutoff">Save</button></div>
+      </div>
+    </div>
+
     <div class="card">
       <h2>On-request rules</h2>
-      <p class="muted small">A category shows as <strong>on request only</strong> on the customer page when a booking trips one of these. Set a rule to <strong>0</strong> to switch it off.</p>
-      <div id="setErr" class="alert bad" hidden></div>
+      <p class="muted small">A campervan shows as <strong>on request only</strong> when a booking trips one of these. Set a rule to <strong>0</strong> to switch it off. Rental Car Manager has no maximum booking distance and turns on On Request for hires over <strong>1 day</strong>.</p>
 
       <div class="setrow" style="margin-bottom:16px">
         <div>
@@ -457,7 +511,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           <p class="muted small" style="margin:0">On request when the pick up date is more than this many days from today.</p>
         </div>
         <div><input type="number" id="leadDays" min="0" max="3650" step="1"></div>
-        <div><button class="btn" type="button" data-save="onrequest_lead_days">Save</button></div>
+        <div><button class="btn" type="button" data-save="onrequest_lead_days" data-from="leadDays">Save</button></div>
       </div>
 
       <div class="setrow">
@@ -466,13 +520,24 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           <p class="muted small" style="margin:0">On request when the hire itself runs longer than this many days.</p>
         </div>
         <div><input type="number" id="hireDays" min="0" max="3650" step="1"></div>
-        <div><button class="btn" type="button" data-save="onrequest_hire_days">Save</button></div>
+        <div><button class="btn" type="button" data-save="onrequest_hire_days" data-from="hireDays">Save</button></div>
       </div>
     </div>
 
     <div class="card">
-      <h2>Where this data comes from</h2>
-      <p class="muted small" style="margin:0">Rates are exported from Rental Car Manager's Rates Export report and stored in n8n. Overrides you set here live separately, so a fresh export never wipes them and the original RCM figure stays visible for comparison.</p>
+      <div class="head">
+        <div>
+          <h2>From Rental Car Manager</h2>
+          <p class="muted small" style="margin:0">Everything RCM is set to, read from its own screens, next to what our engine does with it. Read only: changing RCM is not something this portal does, and from cutover nobody should be changing RCM at all.</p>
+        </div>
+        <div class="stat"><div><div class="k">Captured</div><div class="v" id="cfgWhen">—</div></div></div>
+      </div>
+      <div id="cfgNote" class="alert warn" hidden></div>
+      <div class="sheet-controls">
+        <div style="flex:1;min-width:200px"><label class="fld" for="cfgFilter">Filter</label><input type="text" id="cfgFilter" placeholder="fee, turnaround, Queenstown…"></div>
+        <div style="align-self:flex-end"><label class="small"><input type="checkbox" id="cfgOnlyDiff"> Only what does not match</label></div>
+      </div>
+      <div id="cfgBody"></div>
     </div>
   </section>
 
@@ -594,18 +659,64 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   }
 
   /* ---------------- booking queue ---------------- */
+  /* Money state lives beside the bookings rather than inside them, because the
+     two come from different endpoints and only one of them is the record of
+     what was taken. Showing a stale total next to a fresh booking would be
+     worse than showing none. */
+  var paySummary = {}, payRows = [], payOpenRef = '';
+  var PAY_METHODS = ['card', 'bank transfer', 'cash', 'other'];
+
+  function moneyStr(n, cur) {
+    if (n === null || n === undefined || n === '') return '—';
+    return (cur || 'NZD') + ' ' + Number(n).toFixed(2);
+  }
+
   function loadQueue() {
     showErr('queueErr', '');
-    $('qBody').innerHTML = '<tr><td colspan="9" class="muted">Loading…</td></tr>';
-    call('admin-booking-queue', { token: token, action: 'list' })
-      .then(function (d) {
+    $('qBody').innerHTML = '<tr><td colspan="10" class="muted">Loading…</td></tr>';
+    Promise.all([
+      call('admin-booking-queue', { token: token, action: 'list' }),
+      call('admin-payments', { token: token, action: 'list' })
+    ])
+      .then(function (res) {
+        var d = res[0], p = res[1];
         if (!d || d.ok !== true) { showErr('queueErr', (d && d.error) || 'Could not load the bookings.'); $('qBody').innerHTML = ''; return; }
+        /* A payments failure must not hide the bookings. The money column just
+           says so, rather than quietly showing zero. */
+        var payOk = p && p.ok === true;
+        paySummary = payOk ? (p.bookings || {}) : {};
+        payRows = payOk ? (p.payments || []) : [];
+
         var rows = d.bookings || [], c = d.counts || {};
         $('qQueued').textContent = c.queued || 0;
         $('qWritten').textContent = c.written || 0;
+        var taken = 0, cur = 'NZD';
+        for (var k in paySummary) {
+          if (!Object.prototype.hasOwnProperty.call(paySummary, k)) continue;
+          if (String(paySummary[k].status) === 'cancelled') continue;
+          taken += Number(paySummary[k].paid) || 0;
+          cur = paySummary[k].currency || cur;
+        }
+        $('qPaid').textContent = payOk ? moneyStr(taken, cur) : '?';
         $('qEmpty').hidden = rows.length > 0;
+
         $('qBody').innerHTML = rows.map(function (r) {
           var canCancel = r.status === 'queued';
+          var s = paySummary[String(r.ref).toUpperCase()] || null;
+          var money;
+          if (!payOk) money = '<span class="muted">not loaded</span>';
+          /* A cancelled booking has no balance to chase. Showing one invites
+             somebody to chase it. */
+          else if (r.status === 'cancelled') money = '<span class="muted">' +
+            (s && s.paid ? moneyStr(s.paid, s.currency) + ' taken, refund is a support job' : '—') + '</span>';
+          else if (!s || !s.agreed_total) money = '<span class="muted">no total yet</span>';
+          else money = moneyStr(s.paid, s.currency) + ' of ' + moneyStr(s.agreed_total, s.currency) +
+            '<br><span class="muted">' + (Number(s.balance) > 0 ? moneyStr(s.balance, s.currency) + ' to come' : 'paid in full') +
+            (s.unpushed ? ', ' + s.unpushed + ' not in RCM' : '') + '</span>';
+
+          var money_btn = r.status === 'cancelled' ? '' :
+            '<button class="btn secondary" type="button" data-payref="' + esc(r.ref) + '">Payment</button> ';
+
           return '<tr><td><strong>' + esc(r.ref) + '</strong></td>' +
             '<td>' + esc(r.status) + '</td>' +
             '<td>' + esc(r.fleetno || '') + '</td>' +
@@ -614,16 +725,218 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
             '<td>' + esc((r.dropoff_iso || '').replace('T', ' ')) + '</td>' +
             '<td>' + esc(((r.first_name || '') + ' ' + (r.last_name || '')).trim()) +
             '<br><span class="muted">' + esc(r.email || '') + '</span></td>' +
+            '<td>' + money + '</td>' +
             '<td>' + esc(r.rcm_resno ? String(r.rcm_resno) : (r.last_error ? '—' : '')) +
             (r.last_error ? '<br><span class="muted">' + esc(String(r.last_error).slice(0, 60)) + '</span>' : '') + '</td>' +
-            '<td>' + (canCancel ? '<button class="btn secondary" type="button" data-cancelref="' + esc(r.ref) + '">Cancel</button>' : '') + '</td></tr>';
+            '<td>' + money_btn +
+            (canCancel ? '<button class="btn secondary" type="button" data-cancelref="' + esc(r.ref) + '">Cancel</button>' : '') + '</td></tr>' +
+            payPanel(r);
         }).join('');
+        if (payOpenRef) {
+          var open = $('qBody').querySelector('[data-paypanel="' + payOpenRef + '"]');
+          if (open) open.hidden = false;
+        }
       })
       .catch(function (err) { showErr('queueErr', err.message); $('qBody').innerHTML = ''; });
   }
 
+  /* ---------------- find any booking ----------------
+     Most bookings Ops will take money on were made before cutover and have no
+     queue row. The opportunity is the record both kinds share, so that is what
+     is searched and what the payment is written against. */
+  function bookingSearch() {
+    var q = ($('bkQ').value || '').trim();
+    showErr('queueErr', '');
+    if (q.length < 2) { showErr('queueErr', 'Type at least two characters to search.'); return; }
+    $('bkResults').innerHTML = '<p class="muted small">Searching…</p>';
+    call('admin-payments', { token: token, action: 'search', q: q })
+      .then(function (d) {
+        if (!d || d.ok !== true) { showErr('queueErr', (d && d.error) || 'Could not search.'); $('bkResults').innerHTML = ''; return; }
+        var rs = d.results || [];
+        if (!rs.length) { $('bkResults').innerHTML = '<p class="muted small">' + esc(d.note || 'Nothing matched.') + '</p>'; return; }
+        $('bkResults').innerHTML = rs.map(function (r) {
+          var id = esc(r.opportunity_id);
+          var sub = [r.booking_number ? 'Booking ' + r.booking_number : '', r.email, r.category].filter(Boolean).join(' · ');
+          return '<div class="card" style="margin:10px 0">' +
+            '<div class="head"><div><strong>' + esc(r.name || '(no name)') + '</strong>' +
+            '<p class="muted small" style="margin:2px 0 0">' + esc(sub) + '</p></div>' +
+            '<button class="btn secondary" type="button" data-bkpay="' + id + '">Record a payment</button></div>' +
+            '<div data-bkform="' + id + '" hidden>' +
+            '<div class="sheet-controls">' +
+            '<div><label class="fld">Agreed total</label><input type="number" min="0" step="0.01" data-bf="total" data-id="' + id + '" value="' + (r.total_on_record ? esc(String(r.total_on_record)) : '') + '" placeholder="3500.00"></div>' +
+            '<div><label class="fld">Amount taken</label><input type="number" min="0" step="0.01" data-bf="amount" data-id="' + id + '" placeholder="500.00"></div>' +
+            '<div><label class="fld">How</label><select data-bf="method" data-id="' + id + '">' +
+            PAY_METHODS.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('') + '</select></div>' +
+            '<div><label class="fld">Reference</label><input type="text" maxlength="120" data-bf="reference" data-id="' + id + '" placeholder="Receipt or transaction number"></div>' +
+            '<div><label class="fld">Taken by</label><input type="text" maxlength="60" data-bf="by" data-id="' + id + '" placeholder="Your name"></div>' +
+            '</div>' +
+            '<div style="margin-top:10px"><button class="btn" type="button" data-bkrecord="' + id + '" data-bkref="' + esc(r.booking_number || r.reservation_ref || '') + '">Record payment</button></div>' +
+            '</div></div>';
+        }).join('');
+      })
+      .catch(function (err) { showErr('queueErr', err.message); $('bkResults').innerHTML = ''; });
+  }
+
+  $('bkGo').addEventListener('click', bookingSearch);
+  $('bkQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') bookingSearch(); });
+
+  function bf(id, name) {
+    return $('bkResults').querySelector('[data-bf="' + name + '"][data-id="' + id + '"]');
+  }
+
+  $('bkResults').addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    var open = e.target.closest('[data-bkpay]');
+    if (open) {
+      var id = open.getAttribute('data-bkpay');
+      var box = $('bkResults').querySelector('[data-bkform="' + id + '"]');
+      if (box) box.hidden = !box.hidden;
+      return;
+    }
+    var rec = e.target.closest('[data-bkrecord]');
+    if (!rec) return;
+    var oid = rec.getAttribute('data-bkrecord');
+    var total = (bf(oid, 'total') || {}).value;
+    var body = {
+      token: token, action: 'record',
+      opportunity_id: oid,
+      ref: rec.getAttribute('data-bkref') || '',
+      amount: Number((bf(oid, 'amount') || {}).value),
+      method: (bf(oid, 'method') || {}).value,
+      reference: (bf(oid, 'reference') || {}).value || '',
+      taken_by: (bf(oid, 'by') || {}).value || ''
+    };
+    if (total !== '' && total !== undefined) body.agreed_total = Number(total);
+    rec.disabled = true;
+    call('admin-payments', body)
+      .then(function (d) {
+        rec.disabled = false;
+        if (!d || d.ok !== true) { showErr('queueErr', (d && d.error) || 'Could not record that payment.'); return; }
+        showErr('queueErr', '');
+        toast(moneyStr(d.recorded.amount, d.recorded.currency) + ' recorded on ' + d.recorded.ref +
+          (d.ghl_confirmed === false ? ', but the opportunity needs checking' : ''));
+        loadQueue();
+      })
+      .catch(function (err) { rec.disabled = false; showErr('queueErr', err.message); });
+  });
+
+  function payPanel(r) {
+    if (r.status === 'cancelled') return '';
+    var ref = String(r.ref).toUpperCase();
+    var s = paySummary[ref] || {};
+    var mine = payRows.filter(function (p) { return String(p.ref).toUpperCase() === ref; });
+    var list = mine.length ? mine.map(function (p) {
+      var dead = p.active === false;
+      var rcm = String(p.rcm_pushed || 'pending');
+      return '<tr' + (dead ? ' class="muted"' : '') + '>' +
+        '<td>' + esc(String(p.taken_at || '').slice(0, 16).replace('T', ' ')) + '</td>' +
+        '<td>' + moneyStr(p.amount, p.currency) + '</td>' +
+        '<td>' + esc(p.method || '') + '</td>' +
+        '<td>' + esc(p.reference || '') + '</td>' +
+        '<td>' + esc(p.taken_by || '') + '</td>' +
+        '<td>' + (dead ? 'voided' : (rcm === 'pushed' ? 'in RCM' : 'not in RCM yet')) +
+        (p.ghl_written === false && !dead ? '<br><span class="muted">not on the opportunity</span>' : '') + '</td>' +
+        '<td>' + (dead || rcm === 'pushed' ? '' :
+          '<button class="btn secondary" type="button" data-voidpay="' + esc(String(p.id)) + '">Void</button>') + '</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="muted">Nothing taken yet.</td></tr>';
+
+    var opts = PAY_METHODS.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('');
+    var totalVal = s.agreed_total ? String(s.agreed_total) : '';
+
+    return '<tr class="paypanel" data-paypanel="' + esc(r.ref) + '" hidden><td colspan="10">' +
+      '<div class="card" style="margin:0">' +
+      '<h3 style="margin-top:0">Payments on ' + esc(r.ref) + '</h3>' +
+      '<div class="table-wrap"><table class="list"><thead><tr><th>When</th><th>Amount</th><th>Method</th><th>Reference</th><th>Taken by</th><th>RCM</th><th></th></tr></thead><tbody>' +
+      list + '</tbody></table></div>' +
+      '<p class="muted small">The page does not take money. Record what you collected, the way you collected it. It reaches Rental Car Manager when the queue is flushed, or as a task to key in by hand.</p>' +
+      '<div class="sheet-controls">' +
+      '<div><label class="fld">Agreed total</label><input type="number" min="0" step="0.01" data-pf="total" data-ref="' + esc(r.ref) + '" value="' + esc(totalVal) + '" placeholder="3500.00"></div>' +
+      '<div><label class="fld">Amount taken</label><input type="number" min="0" step="0.01" data-pf="amount" data-ref="' + esc(r.ref) + '" placeholder="500.00"></div>' +
+      '<div><label class="fld">How</label><select data-pf="method" data-ref="' + esc(r.ref) + '">' + opts + '</select></div>' +
+      '<div><label class="fld">Reference</label><input type="text" maxlength="120" data-pf="reference" data-ref="' + esc(r.ref) + '" placeholder="Receipt or transaction number"></div>' +
+      '<div><label class="fld">Taken by</label><input type="text" maxlength="60" data-pf="by" data-ref="' + esc(r.ref) + '" placeholder="Your name"></div>' +
+      '</div>' +
+      '<label class="small" data-pfconfirm="' + esc(r.ref) + '" hidden style="display:block;margin:8px 0">' +
+      '<input type="checkbox" data-pf="confirm" data-ref="' + esc(r.ref) + '"> <span data-pfconfirmtext="' + esc(r.ref) + '"></span></label>' +
+      '<div style="margin-top:10px"><button class="btn" type="button" data-payrecord="' + esc(r.ref) + '">Record payment</button></div>' +
+      '</div></td></tr>';
+  }
+
+  function pf(ref, name) {
+    return $('qBody').querySelector('[data-pf="' + name + '"][data-ref="' + ref.replace(/"/g, '') + '"]');
+  }
+
   $('qBody').addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-cancelref]') : null;
+    if (!e.target.closest) return;
+
+    var toggle = e.target.closest('[data-payref]');
+    if (toggle) {
+      var ref = toggle.getAttribute('data-payref');
+      var panel = $('qBody').querySelector('[data-paypanel="' + ref + '"]');
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      payOpenRef = panel.hidden ? '' : ref;
+      return;
+    }
+
+    var rec = e.target.closest('[data-payrecord]');
+    if (rec) {
+      var r = rec.getAttribute('data-payrecord');
+      var amount = Number((pf(r, 'amount') || {}).value);
+      var total = (pf(r, 'total') || {}).value;
+      var confirmBox = pf(r, 'confirm');
+      var body = {
+        token: token, action: 'record', ref: r,
+        amount: amount,
+        method: (pf(r, 'method') || {}).value,
+        reference: (pf(r, 'reference') || {}).value || '',
+        taken_by: (pf(r, 'by') || {}).value || ''
+      };
+      if (total !== '' && total !== undefined) body.agreed_total = Number(total);
+      if (confirmBox && confirmBox.checked) { body.allow_overpay = true; body.change_total = true; }
+      rec.disabled = true;
+      payOpenRef = r;
+      call('admin-payments', body)
+        .then(function (d) {
+          rec.disabled = false;
+          if (!d || d.ok !== true) {
+            showErr('queueErr', (d && d.error) || 'Could not record that payment.');
+            if (d && (d.code === 'OVERPAID' || d.code === 'TOTAL_CHANGED')) {
+              var wrap = $('qBody').querySelector('[data-pfconfirm="' + r + '"]');
+              var txt = $('qBody').querySelector('[data-pfconfirmtext="' + r + '"]');
+              if (wrap) wrap.hidden = false;
+              if (txt) txt.textContent = d.code === 'OVERPAID'
+                ? 'Yes, this takes payments past the agreed total'
+                : 'Yes, change the agreed total on this booking';
+            }
+            return;
+          }
+          showErr('queueErr', '');
+          toast(moneyStr(d.recorded.amount, d.recorded.currency) + ' recorded on ' + d.recorded.ref +
+            (d.ghl_confirmed === false ? ', but the opportunity needs checking' : ''));
+          loadQueue();
+        })
+        .catch(function (err) { rec.disabled = false; showErr('queueErr', err.message); });
+      return;
+    }
+
+    var vd = e.target.closest('[data-voidpay]');
+    if (vd) {
+      var who = (pf(payOpenRef, 'by') || {}).value || '';
+      if (!who) { showErr('queueErr', 'Put your name in Taken by before voiding a payment, so the record says who did it.'); return; }
+      vd.disabled = true;
+      call('admin-payments', { token: token, action: 'void', payment_id: Number(vd.getAttribute('data-voidpay')), voided_by: who, reason: 'voided from the admin portal' })
+        .then(function (d) {
+          if (!d || d.ok !== true) { showErr('queueErr', (d && d.error) || 'Could not void it.'); vd.disabled = false; return; }
+          showErr('queueErr', '');
+          toast('Payment voided on ' + d.ref);
+          loadQueue();
+        })
+        .catch(function (err) { vd.disabled = false; showErr('queueErr', err.message); });
+      return;
+    }
+
+    var b = e.target.closest('[data-cancelref]');
     if (!b) return;
     b.disabled = true;
     call('admin-booking-queue', { token: token, action: 'cancel', ref: b.getAttribute('data-cancelref'), reason: 'cancelled from the admin portal' })
@@ -1155,16 +1468,27 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     call('admin-settings', { token: token })
       .then(function (d) {
         if (!d || d.ok !== true) { showErr('setErr', (d && d.error) || 'Could not load settings.'); return; }
-        $('leadDays').value = d.settings.onrequest_lead_days;
-        $('hireDays').value = d.settings.onrequest_hire_days;
+        var s = d.settings || {};
+        var put = function (id, v, dflt) { var el = $(id); if (el) el.value = (v === undefined || v === null || v === '') ? dflt : v; };
+        put('leadDays', s.onrequest_lead_days, 0);
+        put('hireDays', s.onrequest_hire_days, 0);
+        put('setTurnaround', s.turnaround_hours, 0);
+        put('setMinHire', s.min_hire_days, 1);
+        put('setCutoff', s.pickup_cutoff_hours, 24);
+        var on = String(s.booking_enabled || 'no').toLowerCase() === 'yes';
+        $('setBookState').textContent = on ? 'Open' : 'Closed';
       })
       .catch(function (err) { showErr('setErr', err.message); });
+    loadRcmConfig();
   }
 
   [].forEach.call(document.querySelectorAll('[data-save]'), function (btn) {
     btn.addEventListener('click', function () {
       var key = btn.getAttribute('data-save');
-      var val = key === 'onrequest_lead_days' ? $('leadDays').value : $('hireDays').value;
+      var from = btn.getAttribute('data-from');
+      var el = from ? $(from) : null;
+      if (!el) { showErr('setErr', 'That field is missing from the page.'); return; }
+      var val = el.value;
       showErr('setErr', '');
       btn.disabled = true;
       call('admin-settings-set', { token: token, key: key, value: val })
@@ -1176,6 +1500,63 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         })
         .catch(function (err) { btn.disabled = false; showErr('setErr', err.message); });
     });
+  });
+
+  /* ---------------- what RCM is set to ----------------
+     Read only. The point is not to let anyone change RCM from here, it is so
+     nobody has to log into RCM to answer "what do we charge for a one-way" and
+     so a difference between the two systems is visible rather than discovered
+     by a customer. */
+  var cfgSections = null;
+
+  function loadRcmConfig() {
+    if (!$('cfgBody')) return;
+    $('cfgBody').innerHTML = '<p class="muted small">Loading…</p>';
+    call('admin-rcm-config', { token: token })
+      .then(function (d) {
+        if (!d || d.ok !== true) { $('cfgBody').innerHTML = '<p class="muted small">Could not load the Rental Car Manager settings.</p>'; return; }
+        cfgSections = d.sections || [];
+        $('cfgWhen').textContent = String(d.captured_at || '').slice(0, 10) || '—';
+        var warn = $('cfgNote');
+        warn.hidden = !d.mismatches;
+        warn.textContent = d.note || '';
+        paintRcmConfig();
+      })
+      .catch(function () { $('cfgBody').innerHTML = '<p class="muted small">Could not reach the settings service.</p>'; });
+  }
+
+  function paintRcmConfig() {
+    if (!cfgSections) return;
+    var q = ($('cfgFilter').value || '').trim().toLowerCase();
+    var onlyDiff = $('cfgOnlyDiff').checked;
+    var html = '', shown = 0;
+    cfgSections.forEach(function (sec) {
+      var items = sec.items.filter(function (i) {
+        if (onlyDiff && !i.mismatch) return false;
+        if (!q) return true;
+        return (sec.name + ' ' + i.item + ' ' + i.value + ' ' + i.detail + ' ' + i.mirrored).toLowerCase().indexOf(q) >= 0;
+      });
+      if (!items.length) return;
+      shown += items.length;
+      html += '<h3 style="margin:18px 0 6px">' + esc(sec.name) + '</h3>' +
+        '<div class="table-wrap"><table class="list"><thead><tr><th>Setting</th><th>Rental Car Manager</th><th>Our engine</th></tr></thead><tbody>' +
+        items.map(function (i) {
+          var mir = i.mismatch
+            ? '<strong>' + esc(i.mirrored.replace(/^MISMATCH:\s*/, '')) + '</strong>'
+            : esc(i.mirrored || '—');
+          return '<tr' + (i.mismatch ? ' class="cfg-diff"' : '') + '>' +
+            '<td><strong>' + esc(i.item) + '</strong>' +
+            (i.detail ? '<br><span class="muted small">' + esc(i.detail) + '</span>' : '') + '</td>' +
+            '<td>' + esc(i.value) + (i.source ? '<br><span class="muted small">' + esc(i.source) + '</span>' : '') + '</td>' +
+            '<td>' + mir + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    });
+    $('cfgBody').innerHTML = shown ? html : '<p class="muted small">Nothing matches that.</p>';
+  }
+
+  ['cfgFilter', 'cfgOnlyDiff'].forEach(function (id) {
+    var el = $(id);
+    if (el) el.addEventListener(id === 'cfgFilter' ? 'input' : 'change', paintRcmConfig);
   });
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
