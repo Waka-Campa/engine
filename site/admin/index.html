@@ -458,6 +458,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <label class="fld" for="setJump">Go to</label>
       <select id="setJump">
         <option value="secRules">Booking rules</option>
+        <option value="secAllocation">Allocation</option>
         <option value="secOnRequest">On-request rules</option>
         <option value="secLocations">Locations</option>
         <option value="secCampervans">Campervans</option>
@@ -515,6 +516,64 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         </div>
         <div><input type="number" id="setGroom" min="0" max="72" step="0.5"></div>
         <div><button class="btn" type="button" data-save="grooming_block_hours" data-from="setGroom">Save</button></div>
+      </div>
+    </div>
+
+    <div class="card" id="secAllocation">
+      <div class="head">
+        <div>
+          <h2>Allocation</h2>
+          <p class="muted small" style="margin:0">Which campervan a booking gets, and how far the engine may go changing its mind afterwards. The booking engine picks one the moment a booking is taken; overnight the whole season is laid out again so later bookings can shuffle earlier ones while there is still time.</p>
+        </div>
+      </div>
+
+      <div class="setrow" style="margin-bottom:16px">
+        <div>
+          <label class="fld" for="alcApply">Let the night run change campervans</label>
+          <p class="muted small" style="margin:0">Set to <strong>no</strong> and the night's decisions go to the log and nowhere else, which is how you watch it for a week before you let it touch a booking.</p>
+        </div>
+        <div><select id="alcApply"><option value="yes">yes</option><option value="no">no</option></select></div>
+        <div><button class="btn" type="button" data-save="allocation_apply" data-from="alcApply">Save</button></div>
+      </div>
+
+      <div class="setrow" style="margin-bottom:16px">
+        <div>
+          <label class="fld" for="alcLock">Leave alone within</label>
+          <p class="muted small" style="margin:0">Days before pick up that a booking stops being the engine's to move. By then the van is cleaned, the keys are cut and somebody has told the customer. The team allocates about <strong>7</strong> days out.</p>
+        </div>
+        <div><input type="number" id="alcLock" min="0" max="365" step="1"></div>
+        <div><button class="btn" type="button" data-save="allocation_lock_days" data-from="alcLock">Save</button></div>
+      </div>
+
+      <div class="setrow" style="margin-bottom:16px">
+        <div>
+          <label class="fld" for="alcBreak">When a campervan goes off the road</label>
+          <p class="muted small" style="margin:0">A breakdown is the one case where leaving a booking alone is the wrong answer, because the ones closest to pick up are exactly the ones with nowhere to go. <strong>Move and tell</strong> moves them and lists who changed campervan, so Ops can warn anyone already told. <strong>Suggest only</strong> works it out and changes nothing. <strong>Leave alone</strong> keeps the rule above even for a breakdown.</p>
+        </div>
+        <div><select id="alcBreak">
+          <option value="move_and_tell">Move them and tell me who</option>
+          <option value="suggest_only">Work it out, change nothing</option>
+          <option value="leave_alone">Leave the lock alone</option>
+        </select></div>
+        <div><button class="btn" type="button" data-save="allocation_on_breakdown" data-from="alcBreak">Save</button></div>
+      </div>
+
+      <div class="setrow" style="margin-bottom:16px">
+        <div>
+          <label class="fld" for="alcHorizon">How far ahead to plan</label>
+          <p class="muted small" style="margin:0">Days of the season the night run lays out. Anything past this is left where it is until it comes into range.</p>
+        </div>
+        <div><input type="number" id="alcHorizon" min="30" max="730" step="1"></div>
+        <div><button class="btn" type="button" data-save="allocation_horizon_days" data-from="alcHorizon">Save</button></div>
+      </div>
+
+      <div class="setrow">
+        <div>
+          <label class="fld" for="alcBerths">Never moved into something smaller</label>
+          <p class="muted small" style="margin:0">Campervan keys, separated by commas. A booking on one of these is never moved up into a campervan that sleeps fewer, however new it is. Everything else may be, and the customer is asked first whenever berths are lost.</p>
+        </div>
+        <div><input type="text" id="alcBerths" maxlength="200" placeholder="explorer_saver"></div>
+        <div><button class="btn" type="button" data-save="allocation_never_lose_berths" data-from="alcBerths">Save</button></div>
       </div>
     </div>
 
@@ -1759,6 +1818,11 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         put('setMinHire', s.min_hire_days, 1);
         put('setCutoff', s.pickup_cutoff_hours, 24);
         put('setGroom', s.grooming_block_hours, 0);
+        put('alcLock', s.allocation_lock_days, 7);
+        put('alcHorizon', s.allocation_horizon_days, 365);
+        put('alcBerths', s.allocation_never_lose_berths, 'explorer_saver');
+        put('alcApply', String(s.allocation_apply || 'yes').toLowerCase(), 'yes');
+        put('alcBreak', String(s.allocation_on_breakdown || 'suggest_only').toLowerCase(), 'suggest_only');
         var on = String(s.booking_enabled || 'no').toLowerCase() === 'yes';
         $('setBookState').textContent = on ? 'Open' : 'Closed';
       })
