@@ -590,7 +590,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <div class="head">
         <div>
           <h2>Campervans</h2>
-          <p class="muted small" style="margin:0">What we sell. Taking one off sale removes it from the booking page, from availability and from quotes straight away, without touching the campervans themselves. The name here is the name the customer reads, and renaming carries through everywhere, including the rates and what is held back.</p>
+          <p class="muted small" style="margin:0">What we sell. Taking one off sale removes it from the booking page, from availability and from quotes straight away, without touching the campervans themselves. The name here is the name the customer reads, and renaming carries through everywhere, including the rates and what is held back. The picture is the one shown on the booking page: paste a full https address, and leave it empty for none rather than a placeholder.</p>
         </div>
         <div class="stat"><div><div class="k">On sale</div><div class="v" id="catCount">&mdash;</div></div></div>
       </div>
@@ -601,6 +601,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           <div><label class="fld" for="catNewLabel">Name</label><input type="text" id="catNewLabel" maxlength="60" placeholder="Explorer Plus"></div>
           <div><label class="fld" for="catNewBerths">Berths</label><input type="number" id="catNewBerths" min="1" max="12" step="1" value="2"></div>
           <div><label class="fld" for="catNewSpec">What it is</label><input type="text" id="catNewSpec" maxlength="120" placeholder="4 berth, shower and toilet"></div>
+          <div style="flex:1;min-width:220px"><label class="fld" for="catNewImage">Picture</label><input type="url" id="catNewImage" maxlength="300" placeholder="https://..."></div>
           <div><label class="fld" for="catNewCatid">RCM category id</label><input type="number" id="catNewCatid" min="0" step="1" placeholder="leave empty"></div>
           <div style="align-self:flex-end"><button class="btn" type="button" id="catAdd">Add it</button></div>
         </div>
@@ -673,6 +674,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           <div><label class="fld" for="xfNewAmount">Amount</label><input type="number" id="xfNewAmount" min="0" step="0.01" value="0"></div>
           <div><label class="fld" for="xfNewMax">Most per hire</label><input type="number" id="xfNewMax" min="1" max="20" step="1" value="1"></div>
           <div style="align-self:flex-end"><label class="small"><input type="checkbox" id="xfNewWeb"> show on the booking page</label></div>
+          <div style="align-self:flex-end"><label class="small"><input type="checkbox" id="xfNewMandatory"> always applied</label></div>
+          <div style="align-self:flex-end"><label class="small"><input type="checkbox" id="xfNewItem"> we hand it over</label></div>
           <div style="align-self:flex-end"><button class="btn" type="button" id="xfAdd">Add it</button></div>
         </div>
       </details>
@@ -1789,13 +1792,15 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     if ($('catCount')) $('catCount').textContent = live + ' of ' + cs.length;
     if (!cs.length) { el.innerHTML = '<p class="muted small">No campervans are set up.</p>'; return; }
     el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
-      '<th>Name</th><th>What it is</th><th>Berths</th><th>Its own charge</th><th>Order</th><th>On sale</th><th></th></tr></thead><tbody>' +
+      '<th>Name</th><th>Picture</th><th>What it is</th><th>Berths</th><th>Its own charge</th><th>Order</th><th>On sale</th><th></th></tr></thead><tbody>' +
       cs.map(function (c) {
         var k = esc(c.slug);
         return '<tr' + (c.on_sale ? '' : ' class="muted"') + '><td>' +
           '<input type="text" maxlength="60" style="max-width:170px" data-catf="label" data-key="' + k + '" value="' + esc(c.label) + '">' +
           '<br><span class="muted small">' + k +
             (c.rate_label && c.rate_label !== c.label ? ', priced as ' + esc(c.rate_label) : '') + '</span></td>' +
+          '<td>' + (c.image ? '<img src="' + esc(c.image) + '" alt="" style="width:72px;height:54px;object-fit:cover;border-radius:6px;display:block;margin-bottom:4px">' : '') +
+            '<input type="url" maxlength="300" style="max-width:220px" placeholder="https://..." data-catf="image" data-key="' + k + '" value="' + esc(c.image || '') + '"></td>' +
           '<td><input type="text" maxlength="120" style="max-width:220px" data-catf="spec" data-key="' + k + '" value="' + esc(c.spec) + '"></td>' +
           '<td><input type="number" min="0" max="12" step="1" style="max-width:70px" data-catf="berths" data-key="' + k + '" value="' + esc(String(c.berths)) + '"></td>' +
           '<td><select style="max-width:200px" data-catf="extra_fee_key" data-key="' + k + '">' + feeOptions(c.extra_fee_key) + '</select></td>' +
@@ -1892,8 +1897,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     if ($('xfCount')) $('xfCount').textContent = String(web);
     if (!xs.length) { el.innerHTML = '<p class="muted small">No extra fees are set up.</p>'; return; }
     el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
-      '<th>Extra</th><th>Charged</th><th>Amount</th><th>Most per hire</th><th>Order</th>' +
-      '<th>On the booking page</th><th>In use</th><th></th></tr></thead><tbody>' +
+      '<th>Extra</th><th>Charged</th><th>Amount</th><th>Most per hire</th><th>Where it applies</th><th>Order</th>' +
+      '<th>Always applied</th><th>On the booking page</th><th>In use</th><th></th></tr></thead><tbody>' +
       xs.map(function (x) {
         var k = esc(x.slug);
         return '<tr' + (x.active ? '' : ' class="muted"') + '><td>' +
@@ -1905,12 +1910,24 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
             '<option value="daily"' + (x.kind === 'daily' ? ' selected' : '') + '>Per day</option></select></td>' +
           '<td><input type="number" min="0" step="0.01" style="max-width:110px" data-xff="amount" data-key="' + k + '" value="' + esc(String(x.amount)) + '"></td>' +
           '<td><input type="number" min="1" max="20" step="1" style="max-width:80px" data-xff="max_qty" data-key="' + k + '" value="' + esc(String(x.max_qty)) + '"></td>' +
+          '<td><select style="max-width:150px" data-xff="location" data-key="' + k + '">' +
+            '<option value="">Everywhere</option>' +
+            ((cfgData.branches || []).filter(function (b) { return b.active; }).map(function (b) {
+              return '<option value="' + esc(b.slug) + '"' + (String(x.location || '') === b.slug ? ' selected' : '') + '>' + esc(b.label) + '</option>';
+            }).join('')) + '</select>' +
+            '<select style="max-width:150px;margin-top:4px" data-xff="category" data-key="' + k + '">' +
+            '<option value="">Any campervan</option>' +
+            ((cfgData.categories || []).map(function (c) {
+              return '<option value="' + esc(c.slug) + '"' + (String(x.category || '') === c.slug ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+            }).join('')) + '</select></td>' +
           '<td><input type="number" min="0" max="9999" step="1" style="max-width:80px" data-xff="sort" data-key="' + k + '" value="' + esc(String(x.sort)) + '"></td>' +
+          '<td><label class="small"><input type="checkbox" data-xff="mandatory" data-key="' + k + '"' + (x.mandatory ? ' checked' : '') + '> yes</label>' +
+            '<br><label class="small"><input type="checkbox" data-xff="item_supplied" data-key="' + k + '"' + (x.item_supplied ? ' checked' : '') + '> we hand it over</label></td>' +
           '<td><label class="small"><input type="checkbox" data-xff="on_web" data-key="' + k + '"' + (x.on_web ? ' checked' : '') + '> yes</label></td>' +
           '<td><label class="small"><input type="checkbox" data-xff="active" data-key="' + k + '"' + (x.active ? ' checked' : '') + '> yes</label></td>' +
           '<td><button class="btn secondary" type="button" data-savexf="' + k + '">Save</button></td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small">An extra at zero is still worth listing when it is something the customer has to ask for, such as a second bedding set. One not shown on the booking page can still be added by Ops.</p>';
+      '<p class="muted small"><strong>Always applied</strong> means the engine puts it on every hire without being asked, which is how the first bedding set behaves. Those are never offered as a choice, because nobody can decline them. <strong>We hand it over</strong> marks a physical item the depot gives the customer, so it can be picked off a list at handover. An extra at zero is still worth listing when it is something the customer has to ask for.</p>';
   }
 
   function paintTurnaround() {
@@ -2028,7 +2045,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     if (e.target.closest('#catAdd')) {
       saveConfig({ action: 'category.add',
         label: ($('catNewLabel') || {}).value, berths: Number(($('catNewBerths') || {}).value),
-        spec: ($('catNewSpec') || {}).value, categoryid: ($('catNewCatid') || {}).value },
+        spec: ($('catNewSpec') || {}).value, categoryid: ($('catNewCatid') || {}).value,
+        image: ($('catNewImage') || {}).value || '' },
         e.target.closest('#catAdd'));
       return;
     }
@@ -2064,6 +2082,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         label: x('label').value, kind: x('kind').value,
         amount: Number(x('amount').value), max_qty: Number(x('max_qty').value),
         sort: Number(x('sort').value),
+        location: x('location').value || '', category: x('category').value || '',
+        mandatory: !!x('mandatory').checked, item_supplied: !!x('item_supplied').checked,
         on_web: !!x('on_web').checked, active: !!x('active').checked }, ex);
       return;
     }
@@ -2072,7 +2092,9 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         label: ($('xfNewLabel') || {}).value, kind: ($('xfNewKind') || {}).value,
         amount: Number(($('xfNewAmount') || {}).value),
         max_qty: Number(($('xfNewMax') || {}).value),
-        on_web: !!($('xfNewWeb') || {}).checked }, e.target.closest('#xfAdd'));
+        on_web: !!($('xfNewWeb') || {}).checked,
+        mandatory: !!($('xfNewMandatory') || {}).checked,
+        item_supplied: !!($('xfNewItem') || {}).checked }, e.target.closest('#xfAdd'));
       return;
     }
     var cat = e.target.closest('[data-savecat]');
@@ -2083,6 +2105,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         label: f('label').value, spec: f('spec').value,
         berths: Number(f('berths').value), sort: Number(f('sort').value),
         extra_fee_key: f('extra_fee_key').value || '',
+        image: f('image').value || '',
         on_sale: !!f('on_sale').checked }, cat);
       return;
     }
