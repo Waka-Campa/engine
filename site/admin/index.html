@@ -1989,7 +1989,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     if ($('brCount')) $('brCount').textContent = open + ' of ' + bs.length;
     if (!bs.length) { el.innerHTML = '<p class="muted small">No locations are set up.</p>'; return; }
     el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
-      '<th>Location</th><th>Code</th><th>Island</th><th>In RCM</th><th>Its own charge</th><th>Order</th>' +
+      '<th>Location</th><th>Street address</th><th>Code</th><th>Island</th><th>In RCM</th><th>Its own charge</th><th>Order</th>' +
       '<th>On the booking page</th><th>Open</th><th></th></tr></thead><tbody>' +
       bs.map(function (b) {
         var k = esc(b.slug);
@@ -1997,6 +1997,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           '<input type="text" maxlength="60" style="max-width:160px" data-brf="label" data-key="' + k + '" value="' + esc(b.label) + '">' +
           '<br><span class="muted small">' + k +
             (b.rate_label && b.rate_label !== b.label ? ', priced as ' + esc(b.rate_label) : '') + '</span></td>' +
+          '<td><input type="text" maxlength="200" style="max-width:220px" placeholder="street, suburb, city" data-brf="address" data-key="' + k + '" value="' + esc(b.address || '') + '"></td>' +
           '<td><strong>' + esc(b.code) + '</strong><br><span class="muted small">sheet mark ' + esc(b.mark) + '</span></td>' +
           '<td><select style="max-width:120px" data-brf="island" data-key="' + k + '">' +
             ['', 'North', 'South'].map(function (i) {
@@ -2009,7 +2010,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           '<td><label class="small"><input type="checkbox" data-brf="active" data-key="' + k + '"' + (b.active ? ' checked' : '') + '> yes</label></td>' +
           '<td><button class="btn secondary" type="button" data-savebr="' + k + '">Save</button></td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small">Closing a location takes it off the booking page and out of the grids. Bookings already taken there keep it. The last one on the page cannot be closed on its own.</p>';
+      '<p class="muted small">The street address is what the rental agreement prints as the pick-up and drop-off place, so write it the way the hirer should read it. ' +
+      'Closing a location takes it off the booking page and out of the grids. Bookings already taken there keep it. The last one on the page cannot be closed on its own.</p>';
   }
 
   function paintCategories() {
@@ -2320,6 +2322,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       var h = function (n) { return q('[data-brf="' + n + '"][data-key="' + bk + '"]') || {}; };
       saveConfig({ action: 'location.set', slug: bk,
         label: h('label').value, sort: Number(h('sort').value),
+        address: h('address').value || '',
         premium_fee_key: h('premium_fee_key').value || '',
         island: h('island').value || '',
         on_web: !!h('on_web').checked, active: !!h('active').checked }, br);
