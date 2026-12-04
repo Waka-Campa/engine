@@ -88,6 +88,19 @@ input:focus, select:focus { outline:2px solid var(--accent); outline-offset:0; b
 .cfg-diff td:first-child { box-shadow: inset 3px 0 0 var(--sh-res, #f6a24a); }
 /* The portal stretches inputs to fill their column, which a checkbox must not do. */
 label.small input[type="checkbox"] { width:auto; margin-right:6px; vertical-align:middle; }
+
+/* The Settings page is long on purpose, so it carries its own way around. */
+.setjump { position:sticky; top:8px; z-index:5; display:flex; align-items:center; gap:12px; }
+.setjump label { margin:0; white-space:nowrap; }
+.setjump select { flex:1; max-width:340px; }
+.card:target { outline:2px solid var(--accent); outline-offset:4px; }
+
+/* Opening something new is a deliberate act, so it is folded away until wanted. */
+.addbox { margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
+.addbox > summary { cursor:pointer; font-weight:600; }
+.addgrid { display:flex; flex-wrap:wrap; gap:12px; margin:12px 0 4px; }
+.addgrid > div { flex:1; min-width:150px; }
+.addgrid input[type="text"], .addgrid input[type="number"] { width:100%; }
 label.small { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
 .alert { border-radius:8px; padding:10px 12px; font-size:14px; margin-bottom:12px; }
 .alert.bad { background:var(--bad-soft); color:var(--bad); }
@@ -464,7 +477,23 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
   <section id="settingsView" hidden>
     <div id="setErr" class="alert bad" hidden></div>
 
-    <div class="card">
+    <div class="card setjump">
+      <label class="fld" for="setJump">Go to</label>
+      <select id="setJump">
+        <option value="secRules">Booking rules</option>
+        <option value="secOnRequest">On-request rules</option>
+        <option value="secBranches">Branches</option>
+        <option value="secCampervans">Campervans</option>
+        <option value="secSources">Rental sources</option>
+        <option value="secCharges">Charges</option>
+        <option value="secTurnaround">Turnaround</option>
+        <option value="secContingency">Holding back and overbooking</option>
+        <option value="secSeasons">Seasons and rates</option>
+        <option value="secReference">Reference</option>
+      </select>
+    </div>
+
+    <div class="card" id="secRules">
       <div class="head">
         <div>
           <h2>Booking rules</h2>
@@ -510,7 +539,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="secOnRequest">
       <h2>On-request rules</h2>
       <p class="muted small">A campervan shows as <strong>on request only</strong> when a booking trips one of these. Set a rule to <strong>0</strong> to switch it off. Rental Car Manager has no maximum booking distance and turns on On Request for hires over <strong>1 day</strong>.</p>
 
@@ -533,7 +562,29 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="secBranches">
+      <div class="head">
+        <div>
+          <h2>Branches</h2>
+          <p class="muted small" style="margin:0">Where a hire starts and ends. A branch we open ourselves has no Rental Car Manager location, which only means a booking there cannot be pushed into RCM. Everything else works.</p>
+        </div>
+        <div class="stat"><div><div class="k">Open</div><div class="v" id="brCount">&mdash;</div></div></div>
+      </div>
+      <div id="brBody"></div>
+      <details class="addbox">
+        <summary>Open another branch</summary>
+        <div class="addgrid">
+          <div><label class="fld" for="brNewLabel">Name</label><input type="text" id="brNewLabel" maxlength="60" placeholder="Wellington"></div>
+          <div><label class="fld" for="brNewCode">Short code</label><input type="text" id="brNewCode" maxlength="4" placeholder="WLG"></div>
+          <div><label class="fld" for="brNewIsland">Island</label><select id="brNewIsland"><option value="">Not set</option><option value="North">North</option><option value="South">South</option></select></div>
+          <div><label class="fld" for="brNewLocid">RCM location id</label><input type="number" id="brNewLocid" min="0" step="1" placeholder="leave empty"></div>
+          <div style="align-self:flex-end"><button class="btn" type="button" id="brAdd">Open it</button></div>
+        </div>
+        <p class="muted small">It opens straight away with the default turnaround against every other branch. It will have no rates and no campervans stationed there until you add them, and the booking page says so rather than guessing a price.</p>
+      </details>
+    </div>
+
+    <div class="card" id="secCampervans">
       <div class="head">
         <div>
           <h2>Campervans</h2>
@@ -542,9 +593,20 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <div class="stat"><div><div class="k">On sale</div><div class="v" id="catCount">&mdash;</div></div></div>
       </div>
       <div id="catBody"></div>
+      <details class="addbox">
+        <summary>Add a campervan</summary>
+        <div class="addgrid">
+          <div><label class="fld" for="catNewLabel">Name</label><input type="text" id="catNewLabel" maxlength="60" placeholder="Explorer Plus"></div>
+          <div><label class="fld" for="catNewBerths">Berths</label><input type="number" id="catNewBerths" min="1" max="12" step="1" value="2"></div>
+          <div><label class="fld" for="catNewSpec">What it is</label><input type="text" id="catNewSpec" maxlength="120" placeholder="4 berth, shower and toilet"></div>
+          <div><label class="fld" for="catNewCatid">RCM category id</label><input type="number" id="catNewCatid" min="0" step="1" placeholder="leave empty"></div>
+          <div style="align-self:flex-end"><button class="btn" type="button" id="catAdd">Add it</button></div>
+        </div>
+        <p class="muted small">It is added off sale. Put rates and campervans against it first, then switch it on, so nothing is offered that cannot be given.</p>
+      </details>
     </div>
 
-    <div class="card">
+    <div class="card" id="secSources">
       <div class="head">
         <div>
           <h2>Rental sources</h2>
@@ -553,27 +615,35 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         <div class="stat"><div><div class="k">On the website</div><div class="v" id="srcCount">&mdash;</div></div></div>
       </div>
       <div id="srcBody"></div>
+      <details class="addbox">
+        <summary>Add a rental source</summary>
+        <div class="addgrid">
+          <div style="flex:1;min-width:220px"><label class="fld" for="srcNewLabel">Name</label><input type="text" id="srcNewLabel" maxlength="80" placeholder="Word of mouth"></div>
+          <div style="align-self:flex-end"><label class="small"><input type="checkbox" id="srcNewWeb"> show on the booking page</label></div>
+          <div style="align-self:flex-end"><button class="btn" type="button" id="srcAdd">Add it</button></div>
+        </div>
+      </details>
     </div>
 
-    <div class="card">
+    <div class="card" id="secCharges">
       <h2>Charges</h2>
       <p class="muted small">What goes on a quote, and for how much. A change here moves the price on the next search. Switching one off takes the line off the quote entirely.</p>
       <div id="chargeBody"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="secTurnaround">
       <h2>Turnaround</h2>
       <p class="muted small">Hours a campervan needs between coming in at one branch and going out from another. Rental Car Manager holds a figure for every pair, because moving one across town is not the same job as turning one around on the spot.</p>
       <div id="turnBody"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="secContingency">
       <h2>Holding back and overbooking</h2>
       <p class="muted small">Hold back keeps campervans off the page without taking them off the road, for late returns and unforeseen repairs. Overbooking sells beyond the fleet where you know you can cover it another way. One or the other, never both on the same line.</p>
       <div id="contBody"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="secSeasons">
       <div class="head">
         <div>
           <h2>Seasons and rates</h2>
@@ -588,7 +658,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       <div id="seasonBody"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="secReference">
       <div class="head">
         <div>
           <h2>Reference</h2>
@@ -1591,6 +1661,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         warn.textContent = d.mismatches
           ? d.mismatches + ' setting' + (d.mismatches === 1 ? '' : 's') + ' in our engine do not match RCM.'
           : '';
+        paintBranches();
         paintCategories();
         paintSources();
         paintCharges();
@@ -1620,6 +1691,46 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       .catch(function (err) { if (btn) btn.disabled = false; showErr('setErr', err.message); return false; });
   }
 
+  /* The charges a branch or a campervan can carry, offered as a list so nobody
+     has to know a key by heart. */
+  function feeOptions(selected) {
+    var cs = (cfgData && cfgData.charges) || [];
+    return '<option value="">None</option>' + cs.map(function (c) {
+      return '<option value="' + esc(c.fee_key) + '"' +
+        (String(selected || '') === String(c.fee_key) ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+    }).join('');
+  }
+
+  function paintBranches() {
+    var el = $('brBody');
+    if (!el || !cfgData) return;
+    var bs = cfgData.branches || [];
+    var open = bs.filter(function (b) { return b.active; }).length;
+    if ($('brCount')) $('brCount').textContent = open + ' of ' + bs.length;
+    if (!bs.length) { el.innerHTML = '<p class="muted small">No branches are set up.</p>'; return; }
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
+      '<th>Branch</th><th>Code</th><th>Island</th><th>In RCM</th><th>Its own charge</th><th>Order</th>' +
+      '<th>On the booking page</th><th>Open</th><th></th></tr></thead><tbody>' +
+      bs.map(function (b) {
+        var k = esc(b.slug);
+        return '<tr' + (b.active ? '' : ' class="muted"') + '><td>' +
+          '<input type="text" maxlength="60" style="max-width:160px" data-brf="label" data-key="' + k + '" value="' + esc(b.label) + '">' +
+          '<br><span class="muted small">' + k + '</span></td>' +
+          '<td><strong>' + esc(b.code) + '</strong><br><span class="muted small">sheet mark ' + esc(b.mark) + '</span></td>' +
+          '<td><select style="max-width:120px" data-brf="island" data-key="' + k + '">' +
+            ['', 'North', 'South'].map(function (i) {
+              return '<option value="' + i + '"' + (String(b.island || '') === i ? ' selected' : '') + '>' + (i || 'Not set') + '</option>';
+            }).join('') + '</select></td>' +
+          '<td>' + (b.rcm_locid ? esc(String(b.rcm_locid)) : '<span class="muted small">ours, not in RCM</span>') + '</td>' +
+          '<td><select style="max-width:200px" data-brf="premium_fee_key" data-key="' + k + '">' + feeOptions(b.premium_fee_key) + '</select></td>' +
+          '<td><input type="number" min="0" max="99" step="1" style="max-width:70px" data-brf="sort" data-key="' + k + '" value="' + esc(String(b.sort)) + '"></td>' +
+          '<td><label class="small"><input type="checkbox" data-brf="on_web" data-key="' + k + '"' + (b.on_web ? ' checked' : '') + '> yes</label></td>' +
+          '<td><label class="small"><input type="checkbox" data-brf="active" data-key="' + k + '"' + (b.active ? ' checked' : '') + '> yes</label></td>' +
+          '<td><button class="btn secondary" type="button" data-savebr="' + k + '">Save</button></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small">Closing a branch takes it off the booking page and out of the grids. Bookings already taken there keep it. The last one on the page cannot be closed on its own.</p>';
+  }
+
   function paintCategories() {
     var el = $('catBody');
     if (!el || !cfgData) return;
@@ -1628,7 +1739,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     if ($('catCount')) $('catCount').textContent = live + ' of ' + cs.length;
     if (!cs.length) { el.innerHTML = '<p class="muted small">No campervans are set up.</p>'; return; }
     el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
-      '<th>Name</th><th>What it is</th><th>Berths</th><th>Order</th><th>On sale</th><th></th></tr></thead><tbody>' +
+      '<th>Name</th><th>What it is</th><th>Berths</th><th>Its own charge</th><th>Order</th><th>On sale</th><th></th></tr></thead><tbody>' +
       cs.map(function (c) {
         var k = esc(c.slug);
         return '<tr' + (c.on_sale ? '' : ' class="muted"') + '><td>' +
@@ -1636,6 +1747,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
           '<br><span class="muted small">' + k + '</span></td>' +
           '<td><input type="text" maxlength="120" style="max-width:220px" data-catf="spec" data-key="' + k + '" value="' + esc(c.spec) + '"></td>' +
           '<td><input type="number" min="0" max="12" step="1" style="max-width:70px" data-catf="berths" data-key="' + k + '" value="' + esc(String(c.berths)) + '"></td>' +
+          '<td><select style="max-width:200px" data-catf="extra_fee_key" data-key="' + k + '">' + feeOptions(c.extra_fee_key) + '</select></td>' +
           '<td><input type="number" min="0" max="99" step="1" style="max-width:70px" data-catf="sort" data-key="' + k + '" value="' + esc(String(c.sort)) + '"></td>' +
           '<td><label class="small"><input type="checkbox" data-catf="on_sale" data-key="' + k + '"' + (c.on_sale ? ' checked' : '') + '> yes</label></td>' +
           '<td><button class="btn secondary" type="button" data-savecat="' + k + '">Save</button></td></tr>';
@@ -1743,6 +1855,16 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       '<p class="muted small">A season runs from its start date up to, but not including, its end date. The daily rate used is the one for the season the pick up falls in, applied to the whole hire.</p>';
   }
 
+  (function jump() {
+    var sel = $('setJump');
+    if (!sel) return;
+    sel.addEventListener('change', function () {
+      var el = $(sel.value);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  })();
+
   ['seasonLoc', 'seasonFrom'].forEach(function (id) {
     var e = $(id);
     if (e) e.addEventListener('change', paintSeasons);
@@ -1768,6 +1890,37 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         hours: Number((q('[data-tf="' + tk + '"]') || {}).value) }, trn);
       return;
     }
+    var br = e.target.closest('[data-savebr]');
+    if (br) {
+      var bk = br.getAttribute('data-savebr');
+      var h = function (n) { return q('[data-brf="' + n + '"][data-key="' + bk + '"]') || {}; };
+      saveConfig({ action: 'branch.set', slug: bk,
+        label: h('label').value, sort: Number(h('sort').value),
+        premium_fee_key: h('premium_fee_key').value || '',
+        island: h('island').value || '',
+        on_web: !!h('on_web').checked, active: !!h('active').checked }, br);
+      return;
+    }
+    if (e.target.closest('#brAdd')) {
+      saveConfig({ action: 'branch.add',
+        label: ($('brNewLabel') || {}).value, code: ($('brNewCode') || {}).value,
+        island: ($('brNewIsland') || {}).value || '',
+        rcm_locid: ($('brNewLocid') || {}).value }, e.target.closest('#brAdd'));
+      return;
+    }
+    if (e.target.closest('#catAdd')) {
+      saveConfig({ action: 'category.add',
+        label: ($('catNewLabel') || {}).value, berths: Number(($('catNewBerths') || {}).value),
+        spec: ($('catNewSpec') || {}).value, categoryid: ($('catNewCatid') || {}).value },
+        e.target.closest('#catAdd'));
+      return;
+    }
+    if (e.target.closest('#srcAdd')) {
+      saveConfig({ action: 'source.add',
+        label: ($('srcNewLabel') || {}).value, on_web: !!($('srcNewWeb') || {}).checked },
+        e.target.closest('#srcAdd'));
+      return;
+    }
     var cat = e.target.closest('[data-savecat]');
     if (cat) {
       var cs = cat.getAttribute('data-savecat');
@@ -1775,6 +1928,7 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       saveConfig({ action: 'category.set', slug: cs,
         label: f('label').value, spec: f('spec').value,
         berths: Number(f('berths').value), sort: Number(f('sort').value),
+        extra_fee_key: f('extra_fee_key').value || '',
         on_sale: !!f('on_sale').checked }, cat);
       return;
     }
