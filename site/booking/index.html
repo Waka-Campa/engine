@@ -727,9 +727,19 @@ textarea { resize: vertical; min-height: 80px; }
   function paintExtras() {
     var box = $('qExtras'), list = $('qExtraList');
     if (!box || !list) return;
-    if (!extrasAvailable.length) { box.hidden = true; return; }
+    /* Only the extras that belong to the campervan being looked at. Offering
+       one that does not apply would let somebody tick it and be charged
+       nothing, which is a worse surprise at the counter than not seeing it. */
+    var slug = '';
+    var picked = document.querySelector('input[name="category"]:checked');
+    if (picked) slug = picked.getAttribute('data-slug') || '';
+    var mine = extrasAvailable.filter(function (x) {
+      var cats = x.categories || [];
+      return !cats.length || cats.indexOf(slug) >= 0;
+    });
+    if (!mine.length) { box.hidden = true; return; }
     box.hidden = false;
-    list.innerHTML = extrasAvailable.map(function (x) {
+    list.innerHTML = mine.map(function (x) {
       var have = Number(extrasChosen[x.slug]) || 0;
       var opts = '';
       for (var n = 0; n <= x.max_qty; n++) {
