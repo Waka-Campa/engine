@@ -534,6 +534,28 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     </div>
 
     <div class="card">
+      <div class="head">
+        <div>
+          <h2>Campervans</h2>
+          <p class="muted small" style="margin:0">What we sell. Taking one off sale removes it from the booking page, from availability and from quotes straight away, without touching the campervans themselves. The name here is the name the customer reads.</p>
+        </div>
+        <div class="stat"><div><div class="k">On sale</div><div class="v" id="catCount">&mdash;</div></div></div>
+      </div>
+      <div id="catBody"></div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <div>
+          <h2>Rental sources</h2>
+          <p class="muted small" style="margin:0">Where a booking came from. The ones marked for the website fill the &ldquo;How did you hear about us?&rdquo; list on the booking page, in this order. Switching one off keeps it on past bookings and takes it off the list.</p>
+        </div>
+        <div class="stat"><div><div class="k">On the website</div><div class="v" id="srcCount">&mdash;</div></div></div>
+      </div>
+      <div id="srcBody"></div>
+    </div>
+
+    <div class="card">
       <h2>Charges</h2>
       <p class="muted small">What goes on a quote, and for how much. A change here moves the price on the next search. Switching one off takes the line off the quote entirely.</p>
       <div id="chargeBody"></div>
@@ -1569,6 +1591,8 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         warn.textContent = d.mismatches
           ? d.mismatches + ' setting' + (d.mismatches === 1 ? '' : 's') + ' in our engine do not match RCM.'
           : '';
+        paintCategories();
+        paintSources();
         paintCharges();
         paintTurnaround();
         paintContingency();
@@ -1594,6 +1618,51 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
         return true;
       })
       .catch(function (err) { if (btn) btn.disabled = false; showErr('setErr', err.message); return false; });
+  }
+
+  function paintCategories() {
+    var el = $('catBody');
+    if (!el || !cfgData) return;
+    var cs = cfgData.categories || [];
+    var live = cs.filter(function (c) { return c.on_sale; }).length;
+    if ($('catCount')) $('catCount').textContent = live + ' of ' + cs.length;
+    if (!cs.length) { el.innerHTML = '<p class="muted small">No campervans are set up.</p>'; return; }
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
+      '<th>Name</th><th>What it is</th><th>Berths</th><th>Order</th><th>On sale</th><th></th></tr></thead><tbody>' +
+      cs.map(function (c) {
+        var k = esc(c.slug);
+        return '<tr' + (c.on_sale ? '' : ' class="muted"') + '><td>' +
+          '<input type="text" maxlength="60" style="max-width:170px" data-catf="label" data-key="' + k + '" value="' + esc(c.label) + '">' +
+          '<br><span class="muted small">' + k + '</span></td>' +
+          '<td><input type="text" maxlength="120" style="max-width:220px" data-catf="spec" data-key="' + k + '" value="' + esc(c.spec) + '"></td>' +
+          '<td><input type="number" min="0" max="12" step="1" style="max-width:70px" data-catf="berths" data-key="' + k + '" value="' + esc(String(c.berths)) + '"></td>' +
+          '<td><input type="number" min="0" max="99" step="1" style="max-width:70px" data-catf="sort" data-key="' + k + '" value="' + esc(String(c.sort)) + '"></td>' +
+          '<td><label class="small"><input type="checkbox" data-catf="on_sale" data-key="' + k + '"' + (c.on_sale ? ' checked' : '') + '> yes</label></td>' +
+          '<td><button class="btn secondary" type="button" data-savecat="' + k + '">Save</button></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small">The last one cannot be taken off sale on its own, because that would leave nothing to book.</p>';
+  }
+
+  function paintSources() {
+    var el = $('srcBody');
+    if (!el || !cfgData) return;
+    var ss = cfgData.sources || [];
+    var web = ss.filter(function (s2) { return s2.on_web && s2.active; }).length;
+    if ($('srcCount')) $('srcCount').textContent = String(web);
+    if (!ss.length) { el.innerHTML = '<p class="muted small">No rental sources are set up.</p>'; return; }
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
+      '<th>Source</th><th>Order</th><th>On the website</th><th>In use</th><th></th></tr></thead><tbody>' +
+      ss.map(function (s2) {
+        var k = esc(s2.slug);
+        return '<tr' + (s2.active ? '' : ' class="muted"') + '><td>' +
+          '<input type="text" maxlength="60" style="max-width:220px" data-srcf="label" data-key="' + k + '" value="' + esc(s2.label) + '">' +
+          '<br><span class="muted small">' + k + '</span></td>' +
+          '<td><input type="number" min="0" max="99" step="1" style="max-width:70px" data-srcf="sort" data-key="' + k + '" value="' + esc(String(s2.sort)) + '"></td>' +
+          '<td><label class="small"><input type="checkbox" data-srcf="on_web" data-key="' + k + '"' + (s2.on_web ? ' checked' : '') + '> yes</label></td>' +
+          '<td><label class="small"><input type="checkbox" data-srcf="active" data-key="' + k + '"' + (s2.active ? ' checked' : '') + '> yes</label></td>' +
+          '<td><button class="btn secondary" type="button" data-savesrc="' + k + '">Save</button></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small">A source switched off here stays on the bookings that already carry it.</p>';
   }
 
   function paintCharges() {
@@ -1697,6 +1766,25 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
       var parts = tk.split('>');
       saveConfig({ action: 'turnaround.set', from_code: parts[0], to_code: parts[1],
         hours: Number((q('[data-tf="' + tk + '"]') || {}).value) }, trn);
+      return;
+    }
+    var cat = e.target.closest('[data-savecat]');
+    if (cat) {
+      var cs = cat.getAttribute('data-savecat');
+      var f = function (n) { return q('[data-catf="' + n + '"][data-key="' + cs + '"]') || {}; };
+      saveConfig({ action: 'category.set', slug: cs,
+        label: f('label').value, spec: f('spec').value,
+        berths: Number(f('berths').value), sort: Number(f('sort').value),
+        on_sale: !!f('on_sale').checked }, cat);
+      return;
+    }
+    var src = e.target.closest('[data-savesrc]');
+    if (src) {
+      var sk = src.getAttribute('data-savesrc');
+      var g = function (n) { return q('[data-srcf="' + n + '"][data-key="' + sk + '"]') || {}; };
+      saveConfig({ action: 'source.set', slug: sk,
+        label: g('label').value, sort: Number(g('sort').value),
+        on_web: !!g('on_web').checked, active: !!g('active').checked }, src);
       return;
     }
     var cont = e.target.closest('[data-savecont]');
