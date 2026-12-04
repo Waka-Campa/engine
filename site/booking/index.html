@@ -244,25 +244,8 @@ textarea { resize: vertical; min-height: 80px; }
 
     <section class="card" id="vanStep" hidden>
       <h2>Choose your campervan</h2>
-      <p class="muted small">All four sleep two adults comfortably. Availability is confirmed by our team before you pay anything.</p>
-      <div class="vans">
-        <label class="option">
-          <input type="radio" name="category" value="Outrider">
-          <span class="grow"><span class="name">Outrider</span><br><span class="spec">3 berth · our newest vans</span></span><span class="pricewrap"><span class="price" data-price="Outrider"></span><span class="avail" data-avail="Outrider"></span></span>
-        </label>
-        <label class="option">
-          <input type="radio" name="category" value="Explorer Neo">
-          <span class="grow"><span class="name">Explorer Neo</span><br><span class="spec">4 berth · recent model</span></span><span class="pricewrap"><span class="price" data-price="Explorer Neo"></span><span class="avail" data-avail="Explorer Neo"></span></span>
-        </label>
-        <label class="option">
-          <input type="radio" name="category" value="Explorer">
-          <span class="grow"><span class="name">Explorer</span><br><span class="spec">4 berth</span></span><span class="pricewrap"><span class="price" data-price="Explorer"></span><span class="avail" data-avail="Explorer"></span></span>
-        </label>
-        <label class="option">
-          <input type="radio" name="category" value="Explorer Saver">
-          <span class="grow"><span class="name">Explorer Saver</span><br><span class="spec">4 berth · best value</span></span><span class="pricewrap"><span class="price" data-price="Explorer Saver"></span><span class="avail" data-avail="Explorer Saver"></span></span>
-        </label>
-      </div>
+      <p class="muted small" id="vanIntro">Every campervan sleeps two adults comfortably. Availability is confirmed by our team before you pay anything.</p>
+      <div class="vans" id="vans"></div>
       <div id="quoteBox" class="quotebox" hidden>
         <div class="qhead"><span id="qTitle"></span><span id="qTotal"></span></div>
         <ul id="qLines" class="qlines"></ul>
@@ -292,6 +275,13 @@ textarea { resize: vertical; min-height: 80px; }
             <select id="phoneCountry" aria-label="Country dialling code"></select>
             <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="21 123 4567">
           </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="field full">
+          <label class="fld" for="heardVia">How did you hear about us?</label>
+          <select id="heardVia" name="heardVia"></select>
         </div>
       </div>
 
@@ -512,6 +502,68 @@ textarea { resize: vertical; min-height: 80px; }
     return picked ? picked.value : '';
   }
 
+  /* ---------------- what we sell ----------------
+     The campervans and the how-did-you-hear list come from the engine, not from
+     this page's markup. Adding or retiring a campervan used to mean editing and
+     redeploying this file; now the page asks and shows whatever is on sale, so
+     the page and the engine cannot disagree about what exists. */
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+
+  var CATALOGUE_ENDPOINT = 'https://n8n.wakacampa.com/webhook/catalogue';
+  var catalogue = null;
+
+  function renderVans() {
+    var box = $('vans');
+    if (!box) return;
+    var cats = (catalogue && catalogue.categories) || [];
+    if (!cats.length) {
+      /* Never an empty box. If nothing is on sale, say so and keep the quote
+         path open rather than leaving the customer staring at nothing. */
+      box.innerHTML = '<p class="muted small">Our campervans are not bookable online just now. Send us a quote request and we will come straight back to you.</p>';
+      return;
+    }
+    box.innerHTML = cats.map(function (c) {
+      return '<label class="option">' +
+        '<input type="radio" name="category" value="' + esc(c.label) + '" data-slug="' + esc(c.slug) + '">' +
+        '<span class="grow"><span class="name">' + esc(c.label) + '</span>' +
+        (c.spec ? '<br><span class="spec">' + esc(c.spec) + '</span>' : '') + '</span>' +
+        '<span class="pricewrap"><span class="price" data-price="' + esc(c.label) + '"></span>' +
+        '<span class="avail" data-avail="' + esc(c.label) + '"></span></span>' +
+        '</label>';
+    }).join('');
+    paintAvailability();
+    paintQuotes();
+  }
+
+  function renderSources() {
+    var sel = $('heardVia');
+    if (!sel) return;
+    var ss = (catalogue && catalogue.sources) || [];
+    if (!ss.length) { sel.closest('.field').hidden = true; return; }
+    sel.closest('.field').hidden = false;
+    sel.innerHTML = '<option value="">Prefer not to say</option>' +
+      ss.map(function (s) {
+        return '<option value="' + esc(s.slug) + '">' + esc(s.label) + '</option>';
+      }).join('');
+  }
+
+  function loadCatalogue() {
+    return fetch(CATALOGUE_ENDPOINT)
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (d) {
+        if (!d || d.status !== 'OK') { catalogue = { categories: [], sources: [] }; }
+        else { catalogue = d; }
+        renderVans();
+        renderSources();
+      })
+      .catch(function () {
+        catalogue = { categories: [], sources: [] };
+        renderVans();
+        renderSources();
+      });
+  }
+
   /* ---------------- dates and phone ----------------
      A native date input is drawn in the visitor's own browser locale, which we
      cannot set from here. Rather than pretend otherwise, every date is echoed
@@ -714,6 +766,7 @@ textarea { resize: vertical; min-height: 80px; }
       lastName: $('lastName').value.trim(),
       email: $('email').value.trim(),
       phone: fullPhone(),
+      heardVia: ($('heardVia') || {}).value || '',
       pickupBranch: $('pickupBranch').value,
       dropoffBranch: $('dropoffBranch').value,
       pickupDate: $('pickupDate').value,
@@ -784,6 +837,8 @@ textarea { resize: vertical; min-height: 80px; }
         lastName: $('lastName').value.trim(),
         email: $('email').value.trim(),
         phone: fullPhone(),
+        heardVia: ($('heardVia') || {}).value || '',
+      heardVia: ($('heardVia') || {}).value || '',
         pickupBranch: $('pickupBranch').value,
         dropoffBranch: $('dropoffBranch').value,
         pickupDate: $('pickupDate').value,
@@ -821,6 +876,7 @@ textarea { resize: vertical; min-height: 80px; }
 
   updateBookButton();
   paintDateHints();
+  loadCatalogue();
   refreshQuotes();
 })();
 </script>
