@@ -534,16 +534,49 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
     </div>
 
     <div class="card">
+      <h2>Charges</h2>
+      <p class="muted small">What goes on a quote, and for how much. A change here moves the price on the next search. Switching one off takes the line off the quote entirely.</p>
+      <div id="chargeBody"></div>
+    </div>
+
+    <div class="card">
+      <h2>Turnaround</h2>
+      <p class="muted small">Hours a campervan needs between coming in at one branch and going out from another. Rental Car Manager holds a figure for every pair, because moving one across town is not the same job as turning one around on the spot.</p>
+      <div id="turnBody"></div>
+    </div>
+
+    <div class="card">
+      <h2>Holding back and overbooking</h2>
+      <p class="muted small">Hold back keeps campervans off the page without taking them off the road, for late returns and unforeseen repairs. Overbooking sells beyond the fleet where you know you can cover it another way. One or the other, never both on the same line.</p>
+      <div id="contBody"></div>
+    </div>
+
+    <div class="card">
       <div class="head">
         <div>
-          <h2>From Rental Car Manager</h2>
-          <p class="muted small" style="margin:0">Everything RCM is set to, read from its own screens, next to what our engine does with it. Read only: changing RCM is not something this portal does, and from cutover nobody should be changing RCM at all.</p>
+          <h2>Seasons and rates</h2>
+          <p class="muted small" style="margin:0">The season windows the daily rate is read from. Rates themselves are on the Rates tab, where an override sits on top of the figure captured from Rental Car Manager.</p>
+        </div>
+        <div class="stat"><div><div class="k">Seasons</div><div class="v" id="seasonCount">—</div></div></div>
+      </div>
+      <div class="sheet-controls">
+        <div><label class="fld" for="seasonLoc">Branch</label><select id="seasonLoc"><option value="">All</option><option>Auckland</option><option>Christchurch</option><option>Queenstown</option></select></div>
+        <div><label class="fld" for="seasonFrom">From</label><input type="date" id="seasonFrom"></div>
+      </div>
+      <div id="seasonBody"></div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <div>
+          <h2>Reference</h2>
+          <p class="muted small" style="margin:0">Settings Rental Car Manager has that our engine does not read, plus the charges we price but do not offer on the page yet. Here so nobody has to open RCM to answer a question. Not editable, because nothing here would take effect.</p>
         </div>
         <div class="stat"><div><div class="k">Captured</div><div class="v" id="cfgWhen">—</div></div></div>
       </div>
       <div id="cfgNote" class="alert warn" hidden></div>
       <div class="sheet-controls">
-        <div style="flex:1;min-width:200px"><label class="fld" for="cfgFilter">Filter</label><input type="text" id="cfgFilter" placeholder="fee, turnaround, Queenstown…"></div>
+        <div style="flex:1;min-width:200px"><label class="fld" for="cfgFilter">Filter</label><input type="text" id="cfgFilter" placeholder="branch, campervan, season…"></div>
         <div style="align-self:flex-end"><label class="small"><input type="checkbox" id="cfgOnlyDiff"> Only what does not match</label></div>
       </div>
       <div id="cfgBody"></div>
@@ -1519,21 +1552,162 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
      by a customer. */
   var cfgSections = null;
 
+  var cfgData = null;
+
   function loadRcmConfig() {
     if (!$('cfgBody')) return;
     $('cfgBody').innerHTML = '<p class="muted small">Loading…</p>';
     call('admin-rcm-config', { token: token })
       .then(function (d) {
-        if (!d || d.ok !== true) { $('cfgBody').innerHTML = '<p class="muted small">Could not load the Rental Car Manager settings.</p>'; return; }
-        cfgSections = d.sections || [];
+        if (!d || d.ok !== true) { $('cfgBody').innerHTML = '<p class="muted small">Could not load the settings.</p>'; return; }
+        cfgData = d;
+        cfgSections = d.reference || [];
         $('cfgWhen').textContent = String(d.captured_at || '').slice(0, 10) || '—';
+        $('seasonCount').textContent = d.season_count || 0;
         var warn = $('cfgNote');
         warn.hidden = !d.mismatches;
-        warn.textContent = d.note || '';
+        warn.textContent = d.mismatches
+          ? d.mismatches + ' setting' + (d.mismatches === 1 ? '' : 's') + ' in our engine do not match RCM.'
+          : '';
+        paintCharges();
+        paintTurnaround();
+        paintContingency();
+        paintSeasons();
         paintRcmConfig();
       })
       .catch(function () { $('cfgBody').innerHTML = '<p class="muted small">Could not reach the settings service.</p>'; });
   }
+
+  /* ---------------- editable configuration ----------------
+     Each of these edits a table the engine actually reads, so a save changes
+     what the next search or quote does. Nothing here is decorative. */
+  function saveConfig(body, btn) {
+    showErr('setErr', '');
+    if (btn) btn.disabled = true;
+    body.token = token;
+    return call('admin-config-set', body)
+      .then(function (d) {
+        if (btn) btn.disabled = false;
+        if (!d || d.ok !== true) { showErr('setErr', (d && d.error) || 'Could not save that.'); return false; }
+        toast('Saved. ' + (d.note || ''));
+        loadRcmConfig();
+        return true;
+      })
+      .catch(function (err) { if (btn) btn.disabled = false; showErr('setErr', err.message); return false; });
+  }
+
+  function paintCharges() {
+    var el = $('chargeBody');
+    if (!el || !cfgData) return;
+    var cs = cfgData.charges || [];
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr>' +
+      '<th>Charge</th><th>When it applies</th><th>Amount</th><th>On a quote</th><th></th></tr></thead><tbody>' +
+      cs.map(function (c) {
+        var unit = c.kind === 'daily' ? ' a day' : (c.kind === 'percentage' ? '%' : '');
+        return '<tr><td><strong>' + esc(c.label) + '</strong>' +
+          (c.is_insurance ? '<br><span class="muted small">Insurance' +
+            (c.excess ? ', excess ' + fmt(c.excess) : ', no excess') + '</span>' : '') + '</td>' +
+          '<td><span class="muted small">' + esc(c.applies_when) + '</span></td>' +
+          '<td><input type="number" step="0.01" min="0" style="max-width:120px" data-cf="amount" data-key="' + esc(c.fee_key) + '" value="' + esc(String(c.amount)) + '">' +
+          '<span class="muted small">' + esc(unit) + '</span></td>' +
+          '<td><label class="small"><input type="checkbox" data-cf="in_quote" data-key="' + esc(c.fee_key) + '"' + (c.in_quote ? ' checked' : '') + '> yes</label></td>' +
+          '<td><button class="btn secondary" type="button" data-savefee="' + esc(c.fee_key) + '">Save</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function paintTurnaround() {
+    var el = $('turnBody');
+    if (!el || !cfgData || !cfgData.turnaround) return;
+    var t = cfgData.turnaround;
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr><th>Came in at</th>' +
+      t.codes.map(function (c) { return '<th>Going out from ' + esc(c) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' +
+      t.rows.map(function (r) {
+        return '<tr><td><strong>' + esc(r.from) + '</strong></td>' + r.cells.map(function (c) {
+          return '<td><input type="number" step="0.5" min="0" max="72" style="max-width:90px" data-tf="' + esc(c.tkey) + '" value="' + esc(String(c.hours)) + '"> ' +
+            '<button class="btn secondary small" type="button" data-savetrn="' + esc(c.tkey) + '">Save</button></td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small">Hours. The row is where the campervan came in, the column is where the next hire starts.</p>';
+  }
+
+  function paintContingency() {
+    var el = $('contBody');
+    if (!el || !cfgData || !cfgData.contingency) return;
+    var c = cfgData.contingency;
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr><th>Branch</th>' +
+      c.categories.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' +
+      c.rows.map(function (r) {
+        return '<tr><td><strong>' + esc(r.branch) + '</strong></td>' + r.cells.map(function (x) {
+          return '<td><label class="fld">Hold back</label>' +
+            '<input type="number" min="0" max="50" step="1" style="max-width:80px" data-hf="' + esc(x.ckey) + '" value="' + esc(String(x.hold_back)) + '">' +
+            '<label class="fld" style="margin-top:6px">Overbook</label>' +
+            '<input type="number" min="0" max="50" step="1" style="max-width:80px" data-of="' + esc(x.ckey) + '" value="' + esc(String(x.overbook)) + '">' +
+            '<div style="margin-top:6px"><button class="btn secondary small" type="button" data-savecont="' + esc(x.ckey) + '">Save</button></div></td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function paintSeasons() {
+    var el = $('seasonBody');
+    if (!el || !cfgData) return;
+    var loc = ($('seasonLoc') || {}).value || '';
+    var from = ($('seasonFrom') || {}).value || '';
+    var rows = (cfgData.seasons || []).filter(function (s) {
+      if (loc && s.location !== loc) return false;
+      if (from && String(s.to) <= from) return false;
+      return true;
+    }).slice(0, 60);
+    if (!rows.length) { el.innerHTML = '<p class="muted small">No seasons match that.</p>'; return; }
+    var cats = (cfgData.contingency || {}).categories || [];
+    el.innerHTML = '<div class="table-wrap"><table class="list"><thead><tr><th>Branch</th><th>Season</th><th>From</th><th>To</th>' +
+      cats.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (s) {
+        return '<tr><td>' + esc(s.location) + '</td><td><strong>' + esc(s.season) + '</strong></td>' +
+          '<td>' + esc(s.from) + '</td><td>' + esc(s.to) + '</td>' +
+          cats.map(function (c) {
+            var v = s.rates[c];
+            return '<td>' + (v === undefined ? '<span class="muted">—</span>' : fmt(v)) + '</td>';
+          }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small">A season runs from its start date up to, but not including, its end date. The daily rate used is the one for the season the pick up falls in, applied to the whole hire.</p>';
+  }
+
+  ['seasonLoc', 'seasonFrom'].forEach(function (id) {
+    var e = $(id);
+    if (e) e.addEventListener('change', paintSeasons);
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    var q = function (sel) { return document.querySelector(sel); };
+
+    var fee = e.target.closest('[data-savefee]');
+    if (fee) {
+      var k = fee.getAttribute('data-savefee');
+      saveConfig({ action: 'fee.set', fee_key: k,
+        amount: Number((q('[data-cf="amount"][data-key="' + k + '"]') || {}).value),
+        in_quote: !!(q('[data-cf="in_quote"][data-key="' + k + '"]') || {}).checked }, fee);
+      return;
+    }
+    var trn = e.target.closest('[data-savetrn]');
+    if (trn) {
+      var tk = trn.getAttribute('data-savetrn');
+      var parts = tk.split('>');
+      saveConfig({ action: 'turnaround.set', from_code: parts[0], to_code: parts[1],
+        hours: Number((q('[data-tf="' + tk + '"]') || {}).value) }, trn);
+      return;
+    }
+    var cont = e.target.closest('[data-savecont]');
+    if (cont) {
+      var ck = cont.getAttribute('data-savecont');
+      var bits = ck.split('|');
+      saveConfig({ action: 'contingency.set', branch: bits[0], category: bits[1],
+        hold_back: Number((q('[data-hf="' + ck + '"]') || {}).value),
+        overbook: Number((q('[data-of="' + ck + '"]') || {}).value) }, cont);
+    }
+  });
 
   function paintRcmConfig() {
     if (!cfgSections) return;
