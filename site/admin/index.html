@@ -112,6 +112,18 @@ label.small input[type="checkbox"] { width:auto; margin-right:6px; vertical-alig
 .settabs button.active { background:var(--ink); border-color:var(--ink); color:var(--surface); }
 .card:target { outline:2px solid var(--accent); outline-offset:4px; }
 
+/* Reservations: the detail panel and the one flag worth shouting about. */
+.resgrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px 20px; margin:12px 0; }
+@media (max-width:820px){ .resgrid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:520px){ .resgrid{ grid-template-columns:1fr; } }
+.resgrid .k { color:var(--muted); font-size:12px; letter-spacing:.06em; text-transform:uppercase; }
+.resgrid .v { font-size:14px; margin-top:2px; overflow-wrap:anywhere; }
+tr.late td { background:var(--bad-soft); }
+.pill { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px;
+  border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+.pill.bad { background:var(--bad-soft); color:var(--bad); border-color:transparent; }
+.pill.ok { background:var(--warn-soft); color:var(--ink); border-color:transparent; }
+
 /* Opening something new is a deliberate act, so it is folded away until wanted. */
 .addbox { margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
 .addbox > summary { cursor:pointer; font-weight:600; }
@@ -313,6 +325,7 @@ body.sheet-wide #sheetView .head p { display:none; }
     <nav class="nav" id="nav" hidden>
       <button type="button" data-tab="sheet" class="active">Availability</button>
       <button type="button" data-tab="queue">Bookings</button>
+      <button type="button" data-tab="res">Reservations</button>
       <button type="button" data-tab="fleet">Out of service</button>
       <button type="button" data-tab="rates">Rates</button>
       <button type="button" data-tab="settings">Settings</button>
@@ -439,6 +452,39 @@ body.sheet-wide #sheetView .head p { display:none; }
       </div>
       <p class="muted small" id="qEmpty" hidden style="margin-top:12px">No bookings yet.</p>
     </div>
+  </section>
+
+  <!-- Reservations: the pipeline, as something you can work from -->
+  <section id="resView" hidden>
+    <div class="card">
+      <div class="head">
+        <div>
+          <h2>Reservations</h2>
+          <p class="muted small" style="margin:0">Every booking in the pipeline, by where it has got to. Accepting a request moves it to New reservation, and the customer is emailed a link to pay within fifteen minutes.</p>
+        </div>
+        <div class="stat"><div><div class="k">Showing</div><div class="v" id="resCount">—</div></div></div>
+      </div>
+      <div id="resErr" class="alert bad" hidden></div>
+      <div id="resWarn" class="alert" hidden></div>
+
+      <div class="settabs" id="resTabs" style="margin-bottom:14px">
+        <button type="button" data-res="requests" class="active">Requests</button>
+        <button type="button" data-res="new">New reservation</button>
+        <button type="button" data-res="confirmed">Confirmed</button>
+        <button type="button" data-res="checkin">Check-in</button>
+        <button type="button" data-res="pickup">Pick up ready</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Booking</th><th>Hirer</th><th>Campervan</th><th>Pick up</th><th>Drop off</th><th>Money</th><th>Van</th><th></th></tr></thead>
+          <tbody id="resBody"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="resEmpty" hidden style="margin-top:12px">Nothing here.</p>
+    </div>
+
+    <div class="card" id="resDetail" hidden></div>
   </section>
 
   <!-- Out of service -->
@@ -941,7 +987,7 @@ body.sheet-wide #sheetView .head p { display:none; }
     $('nav').hidden = !on;
     $('signout').hidden = !on;
     if (!on) {
-      ['sheetView', 'queueView', 'fleetView', 'ratesView', 'settingsView']
+      ['sheetView', 'queueView', 'resView', 'fleetView', 'ratesView', 'settingsView']
         .forEach(function (v) { $(v).hidden = true; });
     }
   }
@@ -983,14 +1029,250 @@ body.sheet-wide #sheetView .head p { display:none; }
     });
     $('sheetView').hidden = name !== 'sheet';
     $('queueView').hidden = name !== 'queue';
+    $('resView').hidden = name !== 'res';
     $('fleetView').hidden = name !== 'fleet';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
     if (name === 'sheet') loadSheet();
     if (name === 'queue') loadQueue();
+    if (name === 'res') loadRes(resScope);
     if (name === 'fleet') loadBlocks();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
+  }
+
+
+  /* ---------------- reservations ----------------
+     The pipeline as something Ops can work from, rather than a reason to open
+     GoHighLevel. The list carries every field the detail panel shows, so
+     opening a booking costs nothing and there is no second request to go
+     wrong. */
+  var resScope = 'requests';
+  var resRows = [];
+  var resOpen = '';
+  var RES_LABEL = { requests: 'Requests', new: 'New reservation',
+    confirmed: 'Confirmed', checkin: 'Check-in', pickup: 'Pick up ready' };
+
+  [].forEach.call(document.querySelectorAll('#resTabs button'), function (b) {
+    b.addEventListener('click', function () { loadRes(b.getAttribute('data-res')); });
+  });
+
+  function resDate(iso) {
+    if (!iso) return '—';
+    var d = new Date(String(iso).length <= 16 ? iso + ':00Z' : iso);
+    if (isNaN(d.getTime())) return String(iso);
+    var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var hh = String(d.getUTCHours()); if (hh.length < 2) hh = '0' + hh;
+    var mm = String(d.getUTCMinutes()); if (mm.length < 2) mm = '0' + mm;
+    return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONS[d.getUTCMonth()] +
+      ' ' + d.getUTCFullYear() + ', ' + hh + ':' + mm;
+  }
+
+  function loadRes(scope) {
+    resScope = scope || 'requests';
+    resOpen = '';
+    /* Emptied, not just hidden. A stale panel left in the page keeps its ids
+       alive, and an Accept button that still exists on a confirmed booking is
+       the kind of thing that works until the day it does not. */
+    $('resDetail').innerHTML = '';
+    $('resDetail').hidden = true;
+    showErr('resErr', '');
+    $('resWarn').hidden = true;
+    [].forEach.call(document.querySelectorAll('#resTabs button'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-res') === resScope);
+    });
+    $('resCount').textContent = '…';
+    $('resBody').innerHTML = '<tr><td colspan="8" class="muted">Loading…</td></tr>';
+    $('resEmpty').hidden = true;
+
+    call('admin-bookings', { token: token, scope: resScope })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          $('resBody').innerHTML = '';
+          showErr('resErr', (d && d.error) || 'Could not load the reservations.');
+          $('resCount').textContent = '—';
+          return;
+        }
+        resRows = d.bookings || [];
+        $('resCount').textContent = String(d.count);
+        if (d.partial && d.warning) {
+          $('resWarn').textContent = d.warning;
+          $('resWarn').className = 'alert bad';
+          $('resWarn').hidden = false;
+        }
+        renderRes();
+      })
+      .catch(function (err) {
+        $('resBody').innerHTML = '';
+        $('resCount').textContent = '—';
+        showErr('resErr', err.message);
+      });
+  }
+
+  function renderRes() {
+    var body = $('resBody');
+    if (!resRows.length) {
+      body.innerHTML = '';
+      $('resEmpty').hidden = false;
+      $('resEmpty').textContent = resScope === 'requests'
+        ? 'No requests waiting. Nothing needs a decision.'
+        : 'Nothing in ' + (RES_LABEL[resScope] || resScope) + '.';
+      return;
+    }
+    $('resEmpty').hidden = true;
+    body.innerHTML = resRows.map(function (b, i) {
+      var owing = Number(b.balanceDue) || 0;
+      var money = owing > 0
+        ? '<span class="pill bad">' + moneyStr(owing) + ' owing</span>'
+        : '<span class="pill ok">paid</span>';
+      return '<tr' + (b.pickupPast ? ' class="late"' : '') + '>' +
+        '<td><strong>' + esc(b.bookingNo || b.ref || '—') + '</strong>' +
+          (b.pickupPast ? '<br><span class="muted small">pick up has passed</span>' : '') + '</td>' +
+        '<td>' + esc(b.name) + '</td>' +
+        '<td>' + esc(b.category || '—') + '</td>' +
+        '<td>' + esc(resDate(b.pickup)) + '</td>' +
+        '<td>' + esc(resDate(b.dropoff)) + '</td>' +
+        '<td>' + money + '</td>' +
+        '<td>' + esc(b.fleetNo || '—') + '</td>' +
+        '<td><button class="btn small" type="button" data-res-open="' + i + '">Open</button></td>' +
+        '</tr>';
+    }).join('');
+
+    [].forEach.call(body.querySelectorAll('[data-res-open]'), function (btn) {
+      btn.addEventListener('click', function () {
+        openRes(Number(btn.getAttribute('data-res-open')));
+      });
+    });
+  }
+
+  function openRes(i) {
+    var b = resRows[i];
+    if (!b) return;
+    resOpen = b.opportunityId;
+    var box = $('resDetail');
+    var owing = Number(b.balanceDue) || 0;
+
+    function cell(k, v) {
+      return '<div><div class="k">' + esc(k) + '</div><div class="v">' +
+        (v === '' || v === null || v === undefined ? '—' : esc(String(v))) + '</div></div>';
+    }
+
+    /* A request can carry a booking status of its own, and "cancelled" there
+       means somebody has already killed it elsewhere. Accepting one would
+       send a payment link for a booking that is not happening, so that door
+       is shut and the reason is said out loud. Declining stays open, because
+       tidying it away is exactly what should happen. */
+    var dead = /cancel|void|refund/i.test(String(b.bookingStatus || ''));
+
+    var decide = '';
+    if (resScope === 'requests') {
+      decide =
+        (dead ? '<div class="alert bad" style="margin-top:18px">This booking is marked <strong>'
+          + esc(b.bookingStatus) + '</strong> in GoHighLevel, so it cannot be accepted. '
+          + 'Decline it to clear it off this list, or fix the status first.</div>' : '') +
+        '<h3 style="margin:18px 0 6px">Decision</h3>' +
+        '<p class="muted small">Accepting moves this to New reservation. The customer is emailed a link to choose how to pay within fifteen minutes. Declining marks it lost and sends nothing, so write to them yourself.</p>' +
+        '<div class="addgrid" style="align-items:flex-end">' +
+          '<div style="flex:2"><label class="fld" for="resReason">Reason (needed to decline)</label>' +
+            '<input type="text" id="resReason" maxlength="300" placeholder="No camper free for those dates"></div>' +
+          '<div><button class="btn" type="button" id="resAccept"' + (dead ? ' disabled' : '') + '>Accept</button></div>' +
+          '<div><button class="btn ghost" type="button" id="resDecline">Decline</button></div>' +
+        '</div>' +
+        '<div id="resDecideErr" class="alert bad" hidden></div>';
+    }
+
+    box.innerHTML =
+      '<div class="head"><div>' +
+        '<h2>' + esc(b.bookingNo || b.ref || 'Booking') + ' — ' + esc(b.name) + '</h2>' +
+        '<p class="muted small" style="margin:0">' + esc(b.stageLabel || '') +
+          (b.fromOurForm ? ' · booked through our own page' : '') + '</p>' +
+      '</div>' +
+      '<div><button class="btn ghost small" type="button" id="resClose">Close</button></div></div>' +
+
+      (b.pickupPast ? '<div class="alert bad">The pick-up date has already passed.</div>' : '') +
+
+      '<div class="resgrid">' +
+        cell('Hirer', b.name) +
+        cell('Email', b.email) +
+        cell('Phone', b.phone) +
+        cell('Campervan', b.category) +
+        cell('Allocated van', b.fleetNo) +
+        cell('Rego', b.rego) +
+        cell('Pick up', resDate(b.pickup)) +
+        cell('From', b.pickupPlace) +
+        cell('Drop off', resDate(b.dropoff)) +
+        cell('To', b.dropoffPlace) +
+        cell('Nights', b.days) +
+        cell('Travellers', b.people || '') +
+        cell('Total', moneyStr(b.total)) +
+        cell('Paid', moneyStr(b.paid)) +
+        cell('Still owing', owing > 0 ? moneyStr(owing) : 'nothing') +
+        cell('Deposit', b.deposit && b.deposit.status
+          ? b.deposit.status + (b.deposit.amount ? ' · ' + moneyStr(b.deposit.amount) : '')
+          : '') +
+        cell('Booking status', b.bookingStatus) +
+        cell('Agent', b.agent) +
+        cell('Heard about us via', b.heardVia) +
+        cell('Our reference', b.queueRef) +
+        cell('Requested', b.requestedAt ? resDate(b.requestedAt.slice(0, 16)) : '') +
+      '</div>' +
+
+      (b.note ? '<h3 style="margin:18px 0 6px">What they told us</h3>' +
+        '<p class="muted small" style="white-space:pre-wrap">' + esc(b.note) + '</p>' : '') +
+
+      decide;
+
+    $('resClose').addEventListener('click', function () { box.hidden = true; });
+    box.hidden = false;
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    if (resScope !== 'requests') return;
+
+    var errBox = $('resDecideErr');
+    function say(t) { errBox.textContent = t || ''; errBox.hidden = !t; }
+
+    function send(decision) {
+      var reason = ($('resReason').value || '').trim();
+      if (decision === 'decline' && reason.length < 3) {
+        say('Please say briefly why, so the answer is on the record.');
+        return;
+      }
+      say('');
+      $('resAccept').disabled = true;
+      $('resDecline').disabled = true;
+      var was = decision === 'accept' ? $('resAccept') : $('resDecline');
+      var label = was.textContent;
+      was.textContent = 'Working…';
+
+      call('admin-booking-decide', {
+        token: token,
+        opportunityId: b.opportunityId,
+        decision: decision,
+        reason: reason,
+        bookingNo: b.bookingNo || b.ref,
+        customer: b.name
+      }).then(function (d) {
+        if (!d || d.ok !== true) {
+          say((d && d.error) || 'That did not go through, and nothing has changed.');
+          $('resAccept').disabled = false;
+          $('resDecline').disabled = false;
+          was.textContent = label;
+          return;
+        }
+        toast(d.message || 'Done.');
+        box.hidden = true;
+        loadRes('requests');
+      }).catch(function (err) {
+        say(err.message);
+        $('resAccept').disabled = false;
+        $('resDecline').disabled = false;
+        was.textContent = label;
+      });
+    }
+
+    $('resAccept').addEventListener('click', function () { send('accept'); });
+    $('resDecline').addEventListener('click', function () { send('decline'); });
   }
 
   /* ---------------- booking queue ---------------- */
