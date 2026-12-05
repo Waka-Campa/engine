@@ -1451,6 +1451,10 @@ body.sheet-wide #sheetView .head p { display:none; }
     function paint(d) {
       var state = document.getElementById('resTasksState');
       var list = document.getElementById('resTaskList');
+      /* The panel can be closed, or another booking opened, while this
+         request is still in the air. Writing into a panel that is no longer
+         there throws, and the throw lands nowhere useful. */
+      if (!state || !list) return;
       if (!d.tasks.length) {
         state.textContent = 'Nothing on this booking.';
         list.innerHTML = '';
@@ -1483,19 +1487,22 @@ body.sheet-wide #sheetView .head p { display:none; }
     function load() {
       call('admin-booking-tasks', { token: token, contactId: b.contactId, action: 'list' })
         .then(function (d) {
+          var state = document.getElementById('resTasksState');
+          if (!state) return;
           if (!d || d.ok !== true) {
-            document.getElementById('resTasksState').textContent =
-              (d && d.error) || 'Could not load the tasks.';
+            state.textContent = (d && d.error) || 'Could not load the tasks.';
             return;
           }
           paint(d);
         })
         .catch(function (err) {
-          document.getElementById('resTasksState').textContent = err.message;
+          var state = document.getElementById('resTasksState');
+          if (state) state.textContent = err.message;
         });
     }
 
     function send(extra, done) {
+      if (!document.getElementById('tkErr')) return;
       say('');
       var payload = { token: token, contactId: b.contactId };
       for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
