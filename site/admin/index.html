@@ -573,6 +573,34 @@ body.sheet-wide #sheetView .head p { display:none; }
 
       <div class="setrow" style="margin-bottom:16px">
         <div>
+          <label class="fld" for="setBookOpen">Take bookings online</label>
+          <p class="muted small" style="margin:0">While this is <strong>No</strong> the booking page quotes as normal but refuses to take a booking. Turning it on is what opens the shop.</p>
+        </div>
+        <div>
+          <select id="setBookOpen">
+            <option value="no">No, refuse bookings</option>
+            <option value="yes">Yes, take bookings</option>
+          </select>
+        </div>
+        <div><button class="btn" type="button" data-save="booking_enabled" data-from="setBookOpen">Save</button></div>
+      </div>
+
+      <div class="setrow" style="margin-bottom:16px">
+        <div>
+          <label class="fld" for="setPayMail">Email payment links</label>
+          <p class="muted small" style="margin:0">Every 15 minutes we look for bookings in New Reservation with no way to pay, and email them one. While this is <strong>No</strong> nothing is written and nothing is sent, and the run still records who it would have emailed.</p>
+        </div>
+        <div>
+          <select id="setPayMail">
+            <option value="no">No, hold them</option>
+            <option value="yes">Yes, send them</option>
+          </select>
+        </div>
+        <div><button class="btn" type="button" data-save="payment_link_emails" data-from="setPayMail">Save</button></div>
+      </div>
+
+      <div class="setrow" style="margin-bottom:16px">
+        <div>
           <label class="fld" for="setTurnaround">Turnaround gap</label>
           <p class="muted small" style="margin:0">Hours a campervan needs between a drop off and the next pick up. Rental Car Manager uses <strong>2.5</strong> for every pair of locations.</p>
         </div>
@@ -2119,6 +2147,8 @@ body.sheet-wide #sheetView .head p { display:none; }
         put('alcBreak', String(s.allocation_on_breakdown || 'suggest_only').toLowerCase(), 'suggest_only');
         var on = String(s.booking_enabled || 'no').toLowerCase() === 'yes';
         $('setBookState').textContent = on ? 'Open' : 'Closed';
+        put('setBookOpen', String(s.booking_enabled || 'no').toLowerCase(), 'no');
+        put('setPayMail', String(s.payment_link_emails || 'no').toLowerCase(), 'no');
       })
       .catch(function (err) { showErr('setErr', err.message); });
     loadRcmConfig();
