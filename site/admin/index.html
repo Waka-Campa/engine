@@ -3047,9 +3047,25 @@ body.sheet-wide #sheetView .head p { display:none; }
         if (btn) btn.disabled = false;
         if (!d || d.ok !== true) { showErr('setErr', (d && d.error) || 'Could not save that.'); return false; }
         toast(d.message + (d.note ? ' ' + d.note : ''));
-        /* GoHighLevel's contact search lags a few seconds behind a tag write,
-           so a list taken immediately can still show the old answer. */
-        setTimeout(loadAgencies, 1200);
+        /* GoHighLevel's searches lag a few seconds behind a write, so a list
+           taken straight away can still answer with the old values and the
+           screen looks as though the save did nothing. The record that comes
+           back from the write is already true, so the screen is corrected
+           from that first and the list is refetched afterwards to catch
+           anything else that changed. */
+        if (d.agency && d.agency.id && agData) {
+          agData.agencies.forEach(function (a) {
+            if (a.id !== d.agency.id) return;
+            a.name = d.agency.name;
+            a.agentCode = d.agency.agentCode;
+            a.portalEnabled = d.agency.portalEnabled;
+            a.apiEnabled = d.agency.apiEnabled;
+          });
+          agData.counts.portalOn = agData.agencies.filter(function (a) { return a.portalEnabled; }).length;
+          agData.counts.apiOn = agData.agencies.filter(function (a) { return a.apiEnabled; }).length;
+          paintAgencies();
+        }
+        setTimeout(loadAgencies, 3000);
         return true;
       })
       .catch(function (err) { if (btn) btn.disabled = false; showErr('setErr', err.message); return false; });
