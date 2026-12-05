@@ -468,6 +468,15 @@ body.sheet-wide #sheetView .head p { display:none; }
       <div id="resErr" class="alert bad" hidden></div>
       <div id="resWarn" class="alert" hidden></div>
 
+      <div class="sheet-controls" style="margin-bottom:14px">
+        <div style="flex:1;min-width:220px">
+          <label class="fld" for="resQ">Find a booking</label>
+          <input type="text" id="resQ" maxlength="60" placeholder="Booking number, surname or email">
+        </div>
+        <div style="align-self:flex-end"><button class="btn" type="button" id="resGo">Search</button></div>
+        <div style="align-self:flex-end"><button class="btn ghost" type="button" id="resClear" hidden>Back to the list</button></div>
+      </div>
+
       <div class="settabs" id="resTabs" style="margin-bottom:14px"></div>
 
       <div class="table-wrap">
@@ -1110,6 +1119,9 @@ body.sheet-wide #sheetView .head p { display:none; }
   function loadRes(scope) {
     resScope = scope || 'requests';
     resOpen = '';
+    resFiltered = false;
+    resAllRows = [];
+    if ($('resClear')) $('resClear').hidden = true;
     /* Emptied, not just hidden. A stale panel left in the page keeps its ids
        alive, and an Accept button that still exists on a confirmed booking is
        the kind of thing that works until the day it does not. */
@@ -1316,6 +1328,93 @@ body.sheet-wide #sheetView .head p { display:none; }
     $('resDecline').addEventListener('click', function () { send('decline'); });
   }
 
+
+
+  /* ---------------- finding one booking ----------------
+     Two steps, because they answer different questions. Typing narrows the
+     stage already on screen, which is instant and is what somebody scanning
+     a list wants. Pressing Search looks across the whole pipeline, because a
+     booking you cannot find is usually one that has moved on.
+
+     A found booking is fetched by its own id rather than by stage, so it
+     turns up whatever state it ended in - including lost. */
+  var resAllRows = [];
+  var resFiltered = false;
+
+  function resFilter() {
+    var q = ($('resQ').value || '').trim().toLowerCase();
+    if (!q) {
+      if (resFiltered) { resRows = resAllRows.slice(); resFiltered = false; renderRes(); }
+      return;
+    }
+    if (!resFiltered) { resAllRows = resRows.slice(); resFiltered = true; }
+    resRows = resAllRows.filter(function (b) {
+      return [b.bookingNo, b.ref, b.name, b.email, b.phone, b.fleetNo]
+        .join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    renderRes();
+  }
+
+  function resSearch() {
+    var q = ($('resQ').value || '').trim();
+    showErr('resErr', '');
+    if (q.length < 2) { showErr('resErr', 'Type at least two characters to search.'); return; }
+
+    /* Already on screen beats a round trip. */
+    resFilter();
+    if (resRows.length) { $('resClear').hidden = false; return; }
+
+    var btn = $('resGo');
+    btn.disabled = true; btn.textContent = 'Searching…';
+    $('resBody').innerHTML = '<tr><td colspan="8" class="muted">Searching every booking…</td></tr>';
+    $('resEmpty').hidden = true;
+
+    call('admin-payments', { token: token, action: 'search', q: q })
+      .then(function (d) {
+        if (!d || d.ok !== true) throw new Error((d && d.error) || 'Could not search.');
+        var hits = (d.results || []).filter(function (r) { return r.opportunity_id; });
+        if (!hits.length) {
+          resRows = []; renderRes();
+          $('resEmpty').hidden = false;
+          $('resEmpty').textContent = 'Nothing matched "' + q + '".';
+          return null;
+        }
+        /* Up to eight, because this is a find-it box and not a report. */
+        return Promise.all(hits.slice(0, 8).map(function (r) {
+          return call('admin-bookings', { token: token, opportunityId: r.opportunity_id })
+            .then(function (x) { return (x && x.ok === true && x.bookings[0]) || null; })
+            .catch(function () { return null; });
+        }));
+      })
+      .then(function (rows) {
+        btn.disabled = false; btn.textContent = 'Search';
+        if (rows === null) return;
+        resRows = rows.filter(Boolean);
+        resFiltered = true;
+        $('resClear').hidden = false;
+        $('resCount').textContent = String(resRows.length);
+        renderRes();
+        if (!resRows.length) {
+          $('resEmpty').hidden = false;
+          $('resEmpty').textContent = 'Found it in GoHighLevel, but could not read the booking back.';
+        }
+      })
+      .catch(function (err) {
+        btn.disabled = false; btn.textContent = 'Search';
+        resRows = []; renderRes();
+        showErr('resErr', err.message);
+      });
+  }
+
+  $('resGo').addEventListener('click', resSearch);
+  $('resQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') resSearch(); });
+  $('resQ').addEventListener('input', resFilter);
+  $('resClear').addEventListener('click', function () {
+    $('resQ').value = '';
+    resFiltered = false;
+    $('resClear').hidden = true;
+    loadRes(resScope);
+  });
 
   /* ---------------- tasks on a booking ----------------
      GoHighLevel keeps tasks against the contact and offers no way to search
