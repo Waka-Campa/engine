@@ -55,6 +55,20 @@ dd{margin:0;font-size:14px;min-width:0;overflow-wrap:anywhere}
 .note.ok{background:var(--ok-soft)}
 a{color:var(--ink)}
 .foot{font-size:13px;color:var(--muted);margin-top:18px}
+label{display:block;font-size:13px;color:var(--muted);margin:0 0 5px}
+input[type=text],select,input[type=file]{width:100%;font:inherit;color:var(--ink);
+  background:var(--surface);border:1px solid var(--line);border-radius:8px;
+  padding:11px 12px;margin:0 0 14px}
+input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:-1px}
+.btn{display:inline-block;width:100%;text-align:center;font:inherit;font-weight:600;
+  background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);
+  border-radius:8px;padding:12px 16px;cursor:pointer}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.bank{border:1px solid var(--line);border-radius:8px;padding:2px 14px;margin:0 0 14px}
+.bank dl{grid-template-columns:42% 58%}
+.bank dd{font-variant-numeric:tabular-nums}
+.bank h3{font-size:14px;margin:14px 0 10px}
 </style>
 </head>
 <body>
@@ -69,6 +83,11 @@ a{color:var(--ink)}
      the answer. No card number ever reaches this page: the card option hands
      over to Stripe's own hosted page and comes back with a session id. */
   var API = 'https://n8n.wakacampa.com/webhook/pay';
+  /* The receipt goes to the workflow that has always handled receipts, so a
+     transfer paid through this page lands in the same place Ops already
+     watches. */
+  var RECEIPT = 'https://n8n.wakacampa.com/webhook/083419b8-116b-4354-b289-8d9f0fdc2eef';
+  var WISE = 'https://wise.com/pay/business/wakacampalimited';
   var view = document.getElementById('view');
 
   function qs(k) {
@@ -186,18 +205,113 @@ a{color:var(--ink)}
     }
   }
 
+  function bankDetails(which) {
+    if (which === 'wise') {
+      return '<div class="bank">' +
+        '<h3>Wise</h3>' +
+        '<p class="small muted">Open Wise to pay us directly. Come back to this page ' +
+        'afterwards to upload your receipt.</p>' +
+        '<p><a class="btn ghost" href="' + WISE + '" target="_blank" rel="noopener">' +
+        'Pay via Wise</a></p>' +
+        '</div>';
+    }
+    return '<div class="bank">' +
+      '<h3>ANZ Bank New Zealand Limited</h3><dl>' +
+      '<dt>Account name</dt><dd>WAKA CAMPA LTD</dd>' +
+      '<dt>Account number</dt><dd>01-0142-0696381-00</dd>' +
+      '<dt>BIC / SWIFT</dt><dd>ANZBNZ22</dd>' +
+      '</dl></div>';
+  }
+
   function showBank(b) {
+    var ref = b.booking_no || b.ref;
+    var oppId = b.opportunity_id || '';
+
     view.innerHTML =
-      '<h1>Bank transfer it is</h1>' +
-      '<p class="muted">Thanks ' + esc(b.first_name) + '. Our team will email our account details to ' +
-      esc(b.email) + ' shortly, with the amount and the reference to use.</p>' +
-      '<div class="note ok"><strong>Booking ' + esc(b.booking_no || b.ref) + '</strong><br>' +
-      'Please use that as the reference on the transfer so we can match it straight away.</div>' +
-      '<p class="small muted">We will still need a card on file for the refundable bond at pick up. ' +
-      'Our team will arrange that with you before you travel, so there is nothing to sort out at ' +
-      'the depot.</p>' +
-      '<p><a href="?t=' + encodeURIComponent(token) + '">Change your mind and pay by card instead</a></p>' +
+      '<h1>Bank transfer</h1>' +
+      '<p class="muted">Thanks ' + esc(b.first_name) + '. Here are our account details. ' +
+      'Once the transfer is on its way, upload your receipt below so we can match it.</p>' +
+
+      '<div class="note ok"><strong>Use this reference</strong><br>' +
+      esc(ref) + ' ' + esc(b.last_name || '') + '</div>' +
+
+      '<p class="small muted">Please use your booking number and last name as the reference, ' +
+      'and cover any transfer fees at your end, as we need to receive the full amount due.</p>' +
+
+      '<h2>Where to send it</h2>' +
+      '<label for="bankpick">Choose bank</label>' +
+      '<select id="bankpick">' +
+        '<option value="anz">ANZ Bank New Zealand Limited</option>' +
+        '<option value="wise">Wise Transfer</option>' +
+      '</select>' +
+      '<div id="bankbox">' + bankDetails('anz') + '</div>' +
+
+      '<h2>Your receipt</h2>' +
+      (oppId
+        ? '<label for="receipt">Upload a screenshot or PDF of the transfer</label>' +
+          '<input type="file" id="receipt" accept="image/*,application/pdf">' +
+          '<button class="btn" type="button" id="send">Submit receipt</button>'
+        : '<p class="small muted">Email your receipt to ' +
+          '<a href="mailto:support@wakacampa.com">support@wakacampa.com</a> with ' +
+          esc(ref) + ' in the subject line and we will match it up.</p>') +
+
+      '<div id="msg" class="note bad" hidden></div>' +
+
+      '<p class="small muted" style="margin-top:16px">We will still need a card on file for the ' +
+      'refundable bond at pick up. Our team will arrange that with you before you travel, so ' +
+      'there is nothing to sort out at the depot.</p>' +
+      '<p><a href="?t=' + encodeURIComponent(token) + '">Pay by card instead</a></p>' +
       footer();
+
+    var pick = document.getElementById('bankpick');
+    var box = document.getElementById('bankbox');
+    pick.addEventListener('change', function () { box.innerHTML = bankDetails(pick.value); });
+
+    var send = document.getElementById('send');
+    if (!send) return;
+    var file = document.getElementById('receipt');
+    var msg = document.getElementById('msg');
+    function say(t, good) {
+      msg.textContent = t || '';
+      msg.className = 'note ' + (good ? 'ok' : 'bad');
+      msg.hidden = !t;
+    }
+
+    send.addEventListener('click', function () {
+      if (!file.files || !file.files.length) {
+        say('Please choose your receipt file first.');
+        return;
+      }
+      /* Bigger than this and the upload tends to time out on a phone, which
+         reads as a broken page rather than a file that is simply too large. */
+      if (file.files[0].size > 10 * 1024 * 1024) {
+        say('That file is larger than 10MB. Please send it to support@wakacampa.com instead.');
+        return;
+      }
+      say(''); send.disabled = true; send.textContent = 'Uploading…';
+
+      var form = new FormData();
+      form.append('type', 'bank_transfer_receipt_uploaded');
+      form.append('opportunityId', oppId);
+      form.append('bookingNumber', ref);
+      form.append('file', file.files[0]);
+
+      fetch(RECEIPT, { method: 'POST', body: form })
+        .then(function (r) {
+          if (!r.ok) throw new Error('upload');
+          view.innerHTML =
+            '<h1>Receipt received</h1>' +
+            '<p class="muted">Thank you. Our team will check it against the transfer and ' +
+            'confirm your booking by email.</p>' +
+            '<div class="note ok"><strong>Booking ' + esc(ref) + '</strong><br>' +
+            'Nothing more to do right now.</div>' + footer();
+        })
+        .catch(function () {
+          say('We could not upload that just then. Please try again, or email it to ' +
+            'support@wakacampa.com.');
+          send.disabled = false; send.textContent = 'Submit receipt';
+        });
+    });
   }
 
   function showSaved(card, b) {
@@ -224,39 +338,96 @@ a{color:var(--ink)}
       body: JSON.stringify(payload) });
   }
 
-  if (!token) {
-    message('That link is not right',
-      'The link in your email looks incomplete. Copy the whole thing, or reply to the email and we will send a fresh one.');
-    return;
+  /* Arriving without a link. People lose emails, so the two things they will
+     have to hand get them the rest of the way. */
+  function showLookup(problem) {
+    view.innerHTML =
+      '<h1>Find your booking</h1>' +
+      '<p class="muted">Enter your booking number and last name and we will bring up ' +
+      'your payment options.</p>' +
+      '<label for="bno">Booking number</label>' +
+      '<input type="text" id="bno" autocomplete="off" autocapitalize="characters" ' +
+      'spellcheck="false" placeholder="for example WC1234">' +
+      '<label for="lname">Last name</label>' +
+      '<input type="text" id="lname" autocomplete="family-name" spellcheck="false">' +
+      '<button class="btn" type="button" id="find">Continue</button>' +
+      '<div id="msg" class="note bad"' + (problem ? '' : ' hidden') + '>' +
+      esc(problem || '') + '</div>' +
+      footer();
+
+    var bno = document.getElementById('bno');
+    var lname = document.getElementById('lname');
+    var find = document.getElementById('find');
+    var msg = document.getElementById('msg');
+    function say(t) { msg.textContent = t || ''; msg.hidden = !t; }
+
+    function go() {
+      say(''); find.disabled = true; find.textContent = 'Searching…';
+      post({ op: 'lookup', bookingNum: bno.value, lastName: lname.value })
+        .then(function (r) {
+          if (r.body && r.body.ok === true && r.body.t) {
+            token = r.body.t;
+            /* So a refresh, or coming back from Stripe, lands on the booking
+               rather than on this form again. */
+            if (window.history && history.replaceState) {
+              history.replaceState(null, '', '?t=' + encodeURIComponent(token));
+            }
+            load();
+            return;
+          }
+          say((r.body && r.body.error) ||
+            'We could not look that up just then. Please try again.');
+          find.disabled = false; find.textContent = 'Continue';
+        })
+        .catch(function () {
+          say('We could not reach us just then. Please try again.');
+          find.disabled = false; find.textContent = 'Continue';
+        });
+    }
+
+    find.addEventListener('click', go);
+    [bno, lname].forEach(function (el) {
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); go(); }
+      });
+    });
+    bno.focus();
   }
 
-  var url = API + '?t=' + encodeURIComponent(token) +
-    (sessionId ? '&session_id=' + encodeURIComponent(sessionId) : '');
+  function load() {
+    view.innerHTML = '<p class="muted">Loading your booking…</p>';
+    var url = API + '?t=' + encodeURIComponent(token) +
+      (sessionId ? '&session_id=' + encodeURIComponent(sessionId) : '');
 
-  call(url).then(function (r) {
-    if (!r.body) {
+    call(url).then(function (r) {
+      if (!r.body) {
+        message('We could not load your booking',
+          'Please refresh the page, or reply to your email and we will help.');
+        return;
+      }
+      if (r.body.ok !== true) {
+        /* A link that does not match anything is not a dead end: the lookup
+           still works, so offer it rather than leaving them stuck. */
+        showLookup(r.body.error ||
+          'That link did not match a booking. Try your booking number and last name.');
+        return;
+      }
+      /* Coming back from Stripe. */
+      if (sessionId) {
+        if (r.body.saved) { showSaved(r.body.card || {}, r.body.booking || {}); return; }
+        message('That did not go through',
+          (r.body.why || 'The card page did not complete') +
+          '. Nothing has been charged and your booking is unchanged. Open your link again to try once more.');
+        return;
+      }
+      showOptions(r.body.booking || {});
+    }).catch(function () {
       message('We could not load your booking',
         'Please refresh the page, or reply to your email and we will help.');
-      return;
-    }
-    if (r.body.ok !== true) {
-      message(r.body.title || 'We could not load your booking',
-        r.body.error || 'Please reply to your email and we will help.');
-      return;
-    }
-    /* Coming back from Stripe. */
-    if (sessionId) {
-      if (r.body.saved) { showSaved(r.body.card || {}, r.body.booking || {}); return; }
-      message('That did not go through',
-        (r.body.why || 'The card page did not complete') +
-        '. Nothing has been charged and your booking is unchanged. Open your link again to try once more.');
-      return;
-    }
-    showOptions(r.body.booking || {});
-  }).catch(function () {
-    message('We could not load your booking',
-      'Please refresh the page, or reply to your email and we will help.');
-  });
+    });
+  }
+
+  if (token) load(); else showLookup('');
 })();
 </script>
 </body>
