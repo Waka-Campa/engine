@@ -224,6 +224,22 @@ input.rate { width:92px; text-align:right; font-variant-numeric:tabular-nums; pa
 .bar.moved { outline:2px solid #111; outline-offset:-2px; box-shadow:0 0 0 2px rgba(255,255,255,.6) inset; }
 .sh-row.droptarget .sh-track { background:rgba(37,99,235,.14); outline:2px dashed rgba(37,99,235,.75); outline-offset:-2px; }
 .sh-row.droptarget .sh-label { background:rgba(37,99,235,.14); }
+/* The days the picker asked for, once zooming out has put other weeks either
+   side of them. Blue is not used anywhere else in the grid, so it reads as
+   "this is your range" without competing with any booking colour. The wash is
+   light enough that a bar on top of it is still its own colour. */
+.sh-cell.sel { background:rgba(37,99,235,.13); }
+.sh-cell.sel.wknd { background:rgba(37,99,235,.2); }
+.sh-cell.sel.off { background:repeating-linear-gradient(45deg, var(--sh-off), var(--sh-off) 3px, #cfd6de 3px, #cfd6de 4px), rgba(37,99,235,.13); }
+.sh-day.sel { background:rgba(37,99,235,.16); color:#1d4ed8; }
+.sh-day.sel.wknd { background:rgba(37,99,235,.24); }
+/* The two edges, so you can see exactly where your range starts and stops. */
+.sh-cell.sel-first, .sh-day.sel-first { box-shadow:inset 2px 0 0 rgba(37,99,235,.85); }
+.sh-cell.sel-last, .sh-day.sel-last { box-shadow:inset -2px 0 0 rgba(37,99,235,.85); }
+.sh-cell.sel-first.sel-last, .sh-day.sel-first.sel-last {
+  box-shadow:inset 2px 0 0 rgba(37,99,235,.85), inset -2px 0 0 rgba(37,99,235,.85);
+}
+
 /* Today sits as one red rule straight down the sheet, as RCM draws it. */
 .sh-today { position:absolute; top:0; bottom:0; width:2px; background:#d9342b; z-index:2; pointer-events:none; }
 .sh-grp {
@@ -363,12 +379,14 @@ body.sheet-wide #sheetView .head p { display:none; }
 
       <div class="sh-tools">
         <div class="grp">
-          <button type="button" id="shZoomOut" title="Narrower columns, more days on screen">&minus;</button>
-          <span class="zlevel" id="shZoomLevel">100%</span>
-          <button type="button" id="shZoomIn" title="Wider columns, easier to read">+</button>
+          <button type="button" id="shZoomOut" title="Zoom out: show more weeks either side of your dates">&minus;</button>
+          <span class="zlevel" id="shZoomLevel">—</span>
+          <button type="button" id="shZoomIn" title="Zoom in: wider columns">+</button>
         </div>
-        <button type="button" id="shZoomReset" class="grp" style="padding:5px 10px">Reset zoom</button>
+        <button type="button" id="shZoomReset" class="grp" style="padding:5px 10px">Back to my dates</button>
+        <span class="muted small" id="shZoomNote">Showing exactly your dates</span>
         <span class="spacer"></span>
+        <span class="muted small">Pinch, or ctrl and scroll, to zoom</span>
         <button type="button" id="shWide" class="grp" style="padding:5px 10px">Widen the sheet</button>
       </div>
 
@@ -1372,10 +1390,16 @@ body.sheet-wide #sheetView .head p { display:none; }
       return;
     }
     $('shInner').innerHTML = '<p class="muted" style="padding:12px">Loading…</p>';
+    /* What the picker asked for, kept so the sheet can mark it once zooming
+       out has put other weeks on either side of it. */
+    shSelFrom = $('shFrom').value;
+    shSelTo = $('shTo').value;
+    var view = viewRange();
+    paintZoom();
     call('admin-sheet', {
       token: token,
-      from: $('shFrom').value,
-      to: $('shTo').value,
+      from: view.from,
+      to: view.to,
       branch: $('shBranch').value || undefined,
       category: $('shCat').value || undefined,
       show: {
@@ -1556,12 +1580,41 @@ body.sheet-wide #sheetView .head p { display:none; }
     if (shBase) renderSheet(shBase);
   });
 
-  var SH_ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2, 3];
+  /* Zoom on this sheet is a calendar zoom, not a magnifying glass.
+     Below 1 it pulls the dates apart and shows more of the season either side
+     of what you picked; the days you picked stay marked in blue so you never
+     lose them. At 1 you see exactly your range. Above 1 the range is the same
+     and the columns get wider, for a crowded week.
+     Pulling the dates apart means asking the server for a wider window, so a
+     zoom out below 1 reloads; everything from 1 up redraws what is already
+     here. */
+  var SH_ZOOMS = [0.2, 0.25, 0.33, 0.5, 0.75, 1, 1.5, 2, 3];
   var shZoom = 1;
   try {
     var savedZoom = Number(sessionStorage.getItem('wc_sh_zoom'));
     if (SH_ZOOMS.indexOf(savedZoom) >= 0) shZoom = savedZoom;
   } catch (e) { /* a private window has no storage, and the sheet works without it */ }
+
+  /* The days the picker asked for, kept apart from the days on screen. */
+  var shSelFrom = '', shSelTo = '';
+
+  function daysBetween(a, b) {
+    return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000) + 1;
+  }
+
+  /* The window to draw: the selection at 1 and above, wider below it, grown
+     evenly on both sides so the selection stays in the middle. */
+  function viewRange() {
+    var from = $('shFrom').value, to = $('shTo').value;
+    if (!from || !to || to < from) return { from: from, to: to };
+    if (shZoom >= 1) return { from: from, to: to };
+    var picked = daysBetween(from, to);
+    var want = Math.min(731, Math.round(picked / shZoom));
+    var extra = want - picked;
+    if (extra <= 0) return { from: from, to: to };
+    var before = Math.floor(extra / 2);
+    return { from: plusDays(from, -before), to: plusDays(to, extra - before) };
+  }
 
   /* ---------------- zoom and width ----------------
      Both redraw from what is already loaded. Nothing is fetched again, so a
@@ -1569,24 +1622,43 @@ body.sheet-wide #sheetView .head p { display:none; }
      lose a reshuffle because they wanted to see it better. */
 
   function redrawSheet() {
+    paintZoom();
     if (!shBase) return;
     if (shPlanMoves && shPlanMoves.length) previewMoves(shPlanMoves);
     else renderSheet(shBase);
   }
 
   function paintZoom() {
-    $('shZoomLevel').textContent = Math.round(shZoom * 100) + '%';
+    /* The number that matters is how many days you are looking at, not a
+       percentage nobody can picture. */
+    var v = viewRange();
+    var shown = (v.from && v.to && v.to >= v.from) ? daysBetween(v.from, v.to) : 0;
+    /* Zooming in keeps the same days, so without the magnification the label
+       would not move and the button would look dead. */
+    $('shZoomLevel').textContent = shown
+      ? shown + ' days' + (shZoom > 1 ? ' \u00b7 ' + shZoom + '\u00d7' : '')
+      : '\u2014';
     $('shZoomIn').disabled = shZoom >= SH_ZOOMS[SH_ZOOMS.length - 1];
     $('shZoomOut').disabled = shZoom <= SH_ZOOMS[0];
     $('shZoomReset').disabled = shZoom === 1;
+    var note = $('shZoomNote');
+    if (note) {
+      note.textContent = shZoom < 1
+        ? 'Your picked dates are shaded blue'
+        : (shZoom > 1 ? 'Wider columns' : 'Showing exactly your dates');
+    }
   }
 
   function setZoom(z) {
-    if (SH_ZOOMS.indexOf(z) < 0) return;
+    if (SH_ZOOMS.indexOf(z) < 0 || z === shZoom) return;
+    var wasWide = shZoom < 1, nowWide = z < 1;
     shZoom = z;
     try { sessionStorage.setItem('wc_sh_zoom', String(z)); } catch (e) {}
     paintZoom();
-    redrawSheet();
+    /* Pulling the dates apart needs days we have not been given yet, so that
+       crossing asks the server again. Anything else is a redraw. */
+    if (wasWide || nowWide) loadSheet();
+    else redrawSheet();
   }
 
   function stepZoom(dir) {
@@ -1598,6 +1670,21 @@ body.sheet-wide #sheetView .head p { display:none; }
   $('shZoomIn').addEventListener('click', function () { stepZoom(1); });
   $('shZoomOut').addEventListener('click', function () { stepZoom(-1); });
   $('shZoomReset').addEventListener('click', function () { setZoom(1); });
+
+  /* Pinch on a trackpad, or ctrl and the wheel, zooms the sheet. A bare wheel
+     is left alone, because the sheet is the one thing on this page people
+     scroll, and taking that away to zoom would be a poor trade.
+     Throttled: a trackpad pinch fires dozens of events a second, and a zoom
+     out reloads. */
+  var lastWheelZoom = 0;
+  $('shWrap').addEventListener('wheel', function (e) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    var now = Date.now();
+    if (now - lastWheelZoom < 260) return;
+    lastWheelZoom = now;
+    stepZoom(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
 
   var shWide = false;
   try { shWide = sessionStorage.getItem('wc_sh_wide') === 'yes'; } catch (e) {}
@@ -1683,9 +1770,11 @@ body.sheet-wide #sheetView .head p { display:none; }
     return 15;
   }
   function colWidth(days) {
-    /* Never below 6px: narrower than that and a one day booking has no bar
-       left to grab. */
-    return Math.max(6, Math.round(baseColWidth(days) * shZoom));
+    /* Zooming out already widens the window, which narrows the columns on its
+       own. Only a zoom in past 1 touches the width. Never below 4px: narrower
+       than that and a one day booking has no bar left to grab. */
+    var mult = shZoom > 1 ? shZoom : 1;
+    return Math.max(4, Math.round(baseColWidth(days) * mult));
   }
 
   /* 'Sat 28-Nov-2026 13:00' and 'Wed Dec 2nd 26', the way RCM writes them. */
@@ -1765,6 +1854,15 @@ body.sheet-wide #sheetView .head p { display:none; }
   var sheetLegend = {};
   var markToCode = {};
 
+  /* Which days the picker actually asked for. Only worth marking once we are
+     showing more than that; at or above 1 every column is the selection and a
+     wash of blue across the whole sheet would say nothing. */
+  function selCls(iso) {
+    if (shZoom >= 1 || !shSelFrom || !shSelTo) return '';
+    if (iso < shSelFrom || iso > shSelTo) return '';
+    return ' sel' + (iso === shSelFrom ? ' sel-first' : '') + (iso === shSelTo ? ' sel-last' : '');
+  }
+
   function renderSheet(d) {
     var dates = d.dates || [], vans = d.vehicles || [], tot = d.totals || [];
     var today = todayISO();
@@ -1790,7 +1888,7 @@ body.sheet-wide #sheetView .head p { display:none; }
     var lastMon = '';
     for (i = 0; i < n; i++) {
       var iso = dates[i], p = iso.split('-'), mon = MON[Number(p[1]) - 1];
-      html += '<div class="sh-day' + (isWknd(iso) ? ' wknd' : '') + '" style="width:' + cw + 'px" title="' + iso + '">' +
+      html += '<div class="sh-day' + (isWknd(iso) ? ' wknd' : '') + selCls(iso) + '" style="width:' + cw + 'px" title="' + iso + '">' +
         '<span class="mon">' + (mon !== lastMon ? mon : '&nbsp;') + '</span>' +
         (cw >= 24 ? '<span class="dow">' + DOW[dowOf(iso)].charAt(0) + (cw >= 38 ? DOW[dowOf(iso)].slice(1) : '') + '</span>' : '') +
         Number(p[2]) + '</div>';
@@ -1813,7 +1911,7 @@ body.sheet-wide #sheetView .head p { display:none; }
       /* Background first: weekends and the days the van is not on fleet. The free
          days are left empty, so the bars carry all the writing. */
       for (i = 0; i < n; i++) {
-        var s = v.state[i], cls = 'sh-cell' + (isWknd(dates[i]) ? ' wknd' : '') + (s === 'X' ? ' off' : '');
+        var s = v.state[i], cls = 'sh-cell' + (isWknd(dates[i]) ? ' wknd' : '') + (s === 'X' ? ' off' : '') + selCls(dates[i]);
         html += '<div class="' + cls + '" style="left:' + (i * cw) + 'px;width:' + cw + 'px"></div>';
       }
 
@@ -1850,7 +1948,7 @@ body.sheet-wide #sheetView .head p { display:none; }
     html += '<div class="sh-row tot"><div class="sh-label" style="width:' + LABEL_W + 'px">Free</div>' +
       '<div class="sh-track" style="width:' + trackW + 'px;height:20px">';
     for (i = 0; i < n; i++) {
-      html += '<div class="sh-cell' + (isWknd(dates[i]) ? ' wknd' : '') + '" style="left:' + (i * cw) + 'px;width:' + cw + 'px">' +
+      html += '<div class="sh-cell' + (isWknd(dates[i]) ? ' wknd' : '') + selCls(dates[i]) + '" style="left:' + (i * cw) + 'px;width:' + cw + 'px">' +
         '<span>' + tot[i].free + '</span></div>';
     }
     html += '</div></div>';
