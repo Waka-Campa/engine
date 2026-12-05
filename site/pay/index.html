@@ -83,10 +83,11 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
      the answer. No card number ever reaches this page: the card option hands
      over to Stripe's own hosted page and comes back with a session id. */
   var API = 'https://n8n.wakacampa.com/webhook/pay';
-  /* The receipt goes to the workflow that has always handled receipts, so a
-     transfer paid through this page lands in the same place Ops already
-     watches. */
-  var RECEIPT = 'https://n8n.wakacampa.com/webhook/083419b8-116b-4354-b289-8d9f0fdc2eef';
+  /* Receipts go to our own endpoint, which keeps the record in a table we
+     control. The file still ends up in GoHighLevel's media store, but the
+     fact that it exists is ours: their receipt field accepts a write and
+     stores nothing, which is how receipts went missing before. */
+  var RECEIPT = 'https://n8n.wakacampa.com/webhook/pay-receipt';
   var WISE = 'https://wise.com/pay/business/wakacampalimited';
   var view = document.getElementById('view');
 
@@ -247,13 +248,11 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
       '<div id="bankbox">' + bankDetails('anz') + '</div>' +
 
       '<h2>Your receipt</h2>' +
-      (oppId
-        ? '<label for="receipt">Upload a screenshot or PDF of the transfer</label>' +
-          '<input type="file" id="receipt" accept="image/*,application/pdf">' +
-          '<button class="btn" type="button" id="send">Submit receipt</button>'
-        : '<p class="small muted">Email your receipt to ' +
-          '<a href="mailto:support@wakacampa.com">support@wakacampa.com</a> with ' +
-          esc(ref) + ' in the subject line and we will match it up.</p>') +
+      '<label for="amount">How much did you send?</label>' +
+      '<input type="text" id="amount" inputmode="decimal" placeholder="for example 250.00">' +
+      '<label for="receipt">Upload a screenshot or PDF of the transfer</label>' +
+      '<input type="file" id="receipt" accept="image/*,application/pdf">' +
+      '<button class="btn" type="button" id="send">Submit receipt</button>' +
 
       '<div id="msg" class="note bad" hidden></div>' +
 
@@ -291,23 +290,30 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
       say(''); send.disabled = true; send.textContent = 'Uploading…';
 
       var form = new FormData();
-      form.append('type', 'bank_transfer_receipt_uploaded');
-      form.append('opportunityId', oppId);
-      form.append('bookingNumber', ref);
+      form.append('t', token);
+      form.append('amount', (document.getElementById('amount') || {}).value || '');
       form.append('file', file.files[0]);
 
       fetch(RECEIPT, { method: 'POST', body: form })
         .then(function (r) {
-          if (!r.ok) throw new Error('upload');
+          return r.json().catch(function () { return null; })
+            .then(function (j) {
+              if (!r.ok || !j || j.ok !== true) {
+                throw new Error((j && j.error) ||
+                  'We could not upload that just then. Please try again, or email it to ' +
+                  'support@wakacampa.com.');
+              }
           view.innerHTML =
             '<h1>Receipt received</h1>' +
             '<p class="muted">Thank you. Our team will check it against the transfer and ' +
             'confirm your booking by email.</p>' +
             '<div class="note ok"><strong>Booking ' + esc(ref) + '</strong><br>' +
             'Nothing more to do right now.</div>' + footer();
+            });
         })
-        .catch(function () {
-          say('We could not upload that just then. Please try again, or email it to ' +
+        .catch(function (e) {
+          say(e && e.message ? e.message :
+            'We could not upload that just then. Please try again, or email it to ' +
             'support@wakacampa.com.');
           send.disabled = false; send.textContent = 'Submit receipt';
         });
