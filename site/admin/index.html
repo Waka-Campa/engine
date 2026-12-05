@@ -669,6 +669,7 @@ body.sheet-wide #sheetView .head p { display:none; }
       <button type="button" data-sec="secAllocation">Allocation</button>
       <button type="button" data-sec="secOnRequest">On-request rules</button>
       <button type="button" data-sec="secLocations">Locations</button>
+      <button type="button" data-sec="secAgents">Agents</button>
       <button type="button" data-sec="secCampervans">Campervans</button>
       <button type="button" data-sec="secSources">Rental sources</button>
       <button type="button" data-sec="secCharges">Charges</button>
@@ -854,6 +855,27 @@ body.sheet-wide #sheetView .head p { display:none; }
           <div style="align-self:flex-end"><button class="btn" type="button" id="brAdd">Open it</button></div>
         </div>
         <p class="muted small">It opens straight away with the default turnaround against every other location. It will have no rates and no campervans stationed there until you add them, and the booking page says so rather than guessing a price.</p>
+      </details>
+    </div>
+
+    <div class="card" id="secAgents">
+      <div class="head">
+        <div>
+          <h2>Agents</h2>
+          <p class="muted small" style="margin:0">The agencies that sell for us, and the people at each one who may sign in to the agent portal. Whether an agency can use the portal lives here now: it used to be a field in GoHighLevel that nobody in Ops could see, and twelve of fifteen agencies were switched off without anybody knowing. An agency needs an agent code, because that is what marks their bookings as theirs.</p>
+        </div>
+        <div class="stat"><div><div class="k">Portal open</div><div class="v" id="agCount">&mdash;</div></div></div>
+      </div>
+      <div id="agBody"><p class="muted small">Loading&hellip;</p></div>
+      <details class="addbox">
+        <summary>Add an agency</summary>
+        <div class="addgrid">
+          <div><label class="fld" for="agNewName">Agency name</label><input type="text" id="agNewName" maxlength="120" placeholder="Jucy Travel"></div>
+          <div><label class="fld" for="agNewCode">Agent code</label><input type="text" id="agNewCode" maxlength="20" placeholder="JUCY"></div>
+          <div><label class="fld" for="agNewPct">Commission %</label><input type="number" id="agNewPct" min="0" max="100" step="0.5" placeholder="0"></div>
+          <div style="align-self:flex-end"><button class="btn" type="button" id="agAdd">Add it</button></div>
+        </div>
+        <p class="muted small">It starts closed. Add their people, then switch the portal on for them when they are ready.</p>
       </details>
     </div>
 
@@ -3000,6 +3022,97 @@ body.sheet-wide #sheetView .head p { display:none; }
     }).join('');
   }
 
+  /* ---------------- agencies and their people ----------------
+     Reads and writes the same GoHighLevel business records the agent portal
+     itself reads, rather than a copy of them, because two places holding the
+     same answer is how they come to disagree. */
+  var agData = null;
+
+  function loadAgencies() {
+    return call('admin-agencies', { token: token, action: 'list' })
+      .then(function (d) {
+        if (!d || d.ok !== true) { showErr('setErr', (d && d.error) || 'Could not load the agencies.'); return; }
+        agData = d;
+        paintAgencies();
+      })
+      .catch(function (err) { showErr('setErr', err.message); });
+  }
+
+  function saveAgency(body, btn) {
+    showErr('setErr', '');
+    if (btn) btn.disabled = true;
+    body.token = token;
+    return call('admin-agencies', body)
+      .then(function (d) {
+        if (btn) btn.disabled = false;
+        if (!d || d.ok !== true) { showErr('setErr', (d && d.error) || 'Could not save that.'); return false; }
+        toast(d.message + (d.note ? ' ' + d.note : ''));
+        /* GoHighLevel's contact search lags a few seconds behind a tag write,
+           so a list taken immediately can still show the old answer. */
+        setTimeout(loadAgencies, 1200);
+        return true;
+      })
+      .catch(function (err) { if (btn) btn.disabled = false; showErr('setErr', err.message); return false; });
+  }
+
+  function yesNo(name, key, on) {
+    return '<select data-agf="' + name + '" data-key="' + key + '">' +
+      '<option value="no"' + (on ? '' : ' selected') + '>No</option>' +
+      '<option value="yes"' + (on ? ' selected' : '') + '>Yes</option></select>';
+  }
+
+  function paintAgencies() {
+    var el = $('agBody');
+    if (!el || !agData) return;
+    var list = agData.agencies || [];
+    if ($('agCount')) $('agCount').textContent = (agData.counts || {}).portalOn + ' of ' + list.length;
+    if (!list.length) { el.innerHTML = '<p class="muted small">No agencies are set up.</p>'; return; }
+
+    el.innerHTML = list.map(function (a) {
+      var k = esc(a.id);
+      var people = (a.agents || []).map(function (p) {
+        return '<li style="margin:0 0 6px"><strong>' + esc(p.name || '(no name)') + '</strong> ' +
+          '<span class="muted">' + esc(p.email) + '</span> ' +
+          '<button class="btn secondary" type="button" data-agdrop="' + esc(p.id) + '" ' +
+          'style="padding:3px 9px;font-size:12px">Remove</button></li>';
+      }).join('');
+
+      return '<div style="border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 12px">' +
+        '<div class="setrow" style="align-items:flex-start">' +
+          '<div style="min-width:0">' +
+            '<input type="text" maxlength="120" style="font-weight:600;max-width:260px" ' +
+              'data-agf="name" data-key="' + k + '" value="' + esc(a.name) + '">' +
+            (a.problems && a.problems.length
+              ? '<p class="muted small" style="margin:6px 0 0;color:var(--bad)">' + esc(a.problems.join('; ')) + '</p>'
+              : '') +
+          '</div>' +
+          '<div class="addgrid" style="margin:0">' +
+            '<div><label class="fld">Agent code</label>' +
+              '<input type="text" maxlength="20" style="max-width:120px" data-agf="agent_code" data-key="' + k + '" value="' + esc(a.agentCode) + '"></div>' +
+            '<div><label class="fld">Portal</label>' + yesNo('portal_enabled', k, a.portalEnabled) + '</div>' +
+            '<div><label class="fld">API</label>' + yesNo('api_enabled', k, a.apiEnabled) + '</div>' +
+            '<div><label class="fld">Commission %</label>' +
+              '<input type="number" min="0" max="100" step="0.5" style="max-width:100px" data-agf="commission_pct" data-key="' + k + '" value="' + esc(a.commissionPct) + '"></div>' +
+            '<div><label class="fld">May cancel</label>' + yesNo('can_cancel', k, a.canCancel) + '</div>' +
+            '<div><label class="fld">Takes payment</label>' + yesNo('allow_agent_collected', k, a.allowAgentCollected) + '</div>' +
+            '<div style="align-self:flex-end"><button class="btn secondary" type="button" data-agsave="' + k + '">Save</button></div>' +
+          '</div>' +
+        '</div>' +
+        '<details style="margin-top:10px"><summary>' + a.agentCount +
+          ' ' + (a.agentCount === 1 ? 'person' : 'people') + ' may sign in</summary>' +
+          (people ? '<ul style="list-style:none;padding:0;margin:10px 0">' + people + '</ul>'
+                  : '<p class="muted small" style="margin:10px 0">Nobody yet. The portal will let no one in until somebody is added here.</p>') +
+          '<div class="addgrid">' +
+            '<div><label class="fld">First name</label><input type="text" maxlength="60" data-agn="firstName" data-key="' + k + '"></div>' +
+            '<div><label class="fld">Last name</label><input type="text" maxlength="60" data-agn="lastName" data-key="' + k + '"></div>' +
+            '<div><label class="fld">Email</label><input type="email" maxlength="160" data-agn="email" data-key="' + k + '"></div>' +
+            '<div style="align-self:flex-end"><button class="btn secondary" type="button" data-agadd="' + k + '">Add them</button></div>' +
+          '</div>' +
+        '</details>' +
+      '</div>';
+    }).join('');
+  }
+
   function paintBranches() {
     var el = $('brBody');
     if (!el || !cfgData) return;
@@ -3280,9 +3393,9 @@ body.sheet-wide #sheetView .head p { display:none; }
   });
 
   /* Settings, one section at a time. */
-  var SET_SECTIONS = ['secRules', 'secAllocation', 'secOnRequest', 'secLocations', 'secCampervans',
-    'secSources', 'secCharges', 'secRoutes', 'secExtras', 'secTurnaround', 'secContingency',
-    'secSeasons', 'secReference'];
+  var SET_SECTIONS = ['secRules', 'secAllocation', 'secOnRequest', 'secLocations', 'secAgents',
+    'secCampervans', 'secSources', 'secCharges', 'secRoutes', 'secExtras', 'secTurnaround',
+    'secContingency', 'secSeasons', 'secReference'];
 
   function openSetting(which) {
     SET_SECTIONS.forEach(function (id) {
@@ -3293,6 +3406,10 @@ body.sheet-wide #sheetView .head p { display:none; }
       b.classList.toggle('active', b.getAttribute('data-sec') === which);
     });
     try { sessionStorage.setItem('wc_set_tab', which); } catch (e) {}
+    /* Fetched when the tab is opened rather than with the rest of the
+       settings: it is two searches against GoHighLevel and most visits to
+       this screen are not about agents. */
+    if (which === 'secAgents' && !agData) loadAgencies();
   }
 
   (function settingTabs() {
@@ -3333,6 +3450,37 @@ body.sheet-wide #sheetView .head p { display:none; }
       var parts = tk.split('>');
       saveConfig({ action: 'turnaround.set', from_code: parts[0], to_code: parts[1],
         hours: Number((q('[data-tf="' + tk + '"]') || {}).value) }, trn);
+      return;
+    }
+    var ags = e.target.closest('[data-agsave]');
+    if (ags) {
+      var ak = ags.getAttribute('data-agsave');
+      var g = function (n) { return q('[data-agf="' + n + '"][data-key="' + ak + '"]') || {}; };
+      saveAgency({ action: 'agency.set', id: ak,
+        name: g('name').value, agent_code: g('agent_code').value,
+        portal_enabled: g('portal_enabled').value, api_enabled: g('api_enabled').value,
+        can_cancel: g('can_cancel').value, allow_agent_collected: g('allow_agent_collected').value,
+        commission_pct: Number(g('commission_pct').value || 0) }, ags);
+      return;
+    }
+    var aga = e.target.closest('[data-agadd]');
+    if (aga) {
+      var nk = aga.getAttribute('data-agadd');
+      var n = function (f) { return q('[data-agn="' + f + '"][data-key="' + nk + '"]') || {}; };
+      saveAgency({ action: 'agent.add', agencyId: nk,
+        firstName: n('firstName').value, lastName: n('lastName').value,
+        email: n('email').value }, aga);
+      return;
+    }
+    var agd = e.target.closest('[data-agdrop]');
+    if (agd) {
+      saveAgency({ action: 'agent.remove', contactId: agd.getAttribute('data-agdrop') }, agd);
+      return;
+    }
+    if (e.target.closest('#agAdd')) {
+      saveAgency({ action: 'agency.add',
+        name: ($('agNewName') || {}).value, agent_code: ($('agNewCode') || {}).value,
+        commission_pct: Number(($('agNewPct') || {}).value || 0) }, e.target.closest('#agAdd'));
       return;
     }
     var br = e.target.closest('[data-savebr]');
