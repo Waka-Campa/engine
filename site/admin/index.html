@@ -326,6 +326,7 @@ body.sheet-wide #sheetView .head p { display:none; }
       <button type="button" data-tab="sheet" class="active">Availability</button>
       <button type="button" data-tab="queue">Bookings</button>
       <button type="button" data-tab="res">Reservations</button>
+      <button type="button" data-tab="closed">Finished</button>
       <button type="button" data-tab="fleet">Out of service</button>
       <button type="button" data-tab="rates">Rates</button>
       <button type="button" data-tab="settings">Settings</button>
@@ -459,21 +460,15 @@ body.sheet-wide #sheetView .head p { display:none; }
     <div class="card">
       <div class="head">
         <div>
-          <h2>Reservations</h2>
-          <p class="muted small" style="margin:0">Every booking in the pipeline, by where it has got to. Accepting a request moves it to New reservation, and the customer is emailed a link to pay within fifteen minutes.</p>
+          <h2 id="resTitle">Reservations</h2>
+          <p class="muted small" style="margin:0" id="resBlurb">Every booking in the pipeline, by where it has got to. Accepting a request moves it to New reservation, and the customer is emailed a link to pay within fifteen minutes.</p>
         </div>
         <div class="stat"><div><div class="k">Showing</div><div class="v" id="resCount">—</div></div></div>
       </div>
       <div id="resErr" class="alert bad" hidden></div>
       <div id="resWarn" class="alert" hidden></div>
 
-      <div class="settabs" id="resTabs" style="margin-bottom:14px">
-        <button type="button" data-res="requests" class="active">Requests</button>
-        <button type="button" data-res="new">New reservation</button>
-        <button type="button" data-res="confirmed">Confirmed</button>
-        <button type="button" data-res="checkin">Check-in</button>
-        <button type="button" data-res="pickup">Pick up ready</button>
-      </div>
+      <div class="settabs" id="resTabs" style="margin-bottom:14px"></div>
 
       <div class="table-wrap">
         <table class="list">
@@ -1029,13 +1024,13 @@ body.sheet-wide #sheetView .head p { display:none; }
     });
     $('sheetView').hidden = name !== 'sheet';
     $('queueView').hidden = name !== 'queue';
-    $('resView').hidden = name !== 'res';
+    $('resView').hidden = name !== 'res' && name !== 'closed';
     $('fleetView').hidden = name !== 'fleet';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
     if (name === 'sheet') loadSheet();
     if (name === 'queue') loadQueue();
-    if (name === 'res') loadRes(resScope);
+    if (name === 'res' || name === 'closed') openResGroup(name);
     if (name === 'fleet') loadBlocks();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
@@ -1048,14 +1043,57 @@ body.sheet-wide #sheetView .head p { display:none; }
      opening a booking costs nothing and there is no second request to go
      wrong. */
   var resScope = 'requests';
+  var resGroup = 'res';
   var resRows = [];
   var resOpen = '';
-  var RES_LABEL = { requests: 'Requests', new: 'New reservation',
-    confirmed: 'Confirmed', checkin: 'Check-in', pickup: 'Pick up ready' };
 
-  [].forEach.call(document.querySelectorAll('#resTabs button'), function (b) {
-    b.addEventListener('click', function () { loadRes(b.getAttribute('data-res')); });
-  });
+  /* Two screens off one machine. Everything still being worked on is under
+     Reservations; everything finished is under Finished, because a list of
+     five hundred returned hires does not belong next to the three requests
+     somebody has to answer this morning. */
+  var RES_GROUPS = {
+    res: [
+      ['requests', 'Requests'],
+      ['new', 'New reservation'],
+      ['confirmed', 'Confirmed'],
+      ['checkin', 'Check-in'],
+      ['pickup', 'Pick up ready'],
+      ['onroad', 'On road'],
+      ['quote', 'Quote sent'],
+      ['lead', 'New lead']
+    ],
+    closed: [
+      ['returned', 'Returned'],
+      ['lost', 'Lost'],
+      ['returnedlegacy', 'Returned (legacy)']
+    ]
+  };
+
+  function resLabel(scope) {
+    var all = RES_GROUPS.res.concat(RES_GROUPS.closed);
+    for (var i = 0; i < all.length; i++) if (all[i][0] === scope) return all[i][1];
+    return scope;
+  }
+
+  function openResGroup(group) {
+    var changed = group !== resGroup;
+    resGroup = group;
+    var tabs = $('resTabs');
+    tabs.innerHTML = RES_GROUPS[group].map(function (s) {
+      return '<button type="button" data-res="' + s[0] + '">' + s[1] + '</button>';
+    }).join('');
+    [].forEach.call(tabs.querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function () { loadRes(b.getAttribute('data-res')); });
+    });
+    $('resTitle').textContent = group === 'closed' ? 'Finished' : 'Reservations';
+    $('resBlurb').textContent = group === 'closed'
+      ? 'Hires that are over and requests that came to nothing. Read only.'
+      : 'Every booking in the pipeline, by where it has got to. Accepting a request moves it to New reservation, and the customer is emailed a link to pay within fifteen minutes.';
+    /* Coming back to a screen you were already on should not throw away
+       where you were. */
+    var inGroup = RES_GROUPS[group].some(function (s) { return s[0] === resScope; });
+    loadRes(changed || !inGroup ? RES_GROUPS[group][0][0] : resScope);
+  }
 
   function resDate(iso) {
     if (!iso) return '—';
@@ -1117,7 +1155,7 @@ body.sheet-wide #sheetView .head p { display:none; }
       $('resEmpty').hidden = false;
       $('resEmpty').textContent = resScope === 'requests'
         ? 'No requests waiting. Nothing needs a decision.'
-        : 'Nothing in ' + (RES_LABEL[resScope] || resScope) + '.';
+        : 'Nothing in ' + resLabel(resScope) + '.';
       return;
     }
     $('resEmpty').hidden = true;
@@ -1221,9 +1259,12 @@ body.sheet-wide #sheetView .head p { display:none; }
       (b.note ? '<h3 style="margin:18px 0 6px">What they told us</h3>' +
         '<p class="muted small" style="white-space:pre-wrap">' + esc(b.note) + '</p>' : '') +
 
+      '<div id="resTasks"></div>' +
+
       decide;
 
     $('resClose').addEventListener('click', function () { box.hidden = true; });
+    renderTasks(b);
     box.hidden = false;
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
@@ -1273,6 +1314,120 @@ body.sheet-wide #sheetView .head p { display:none; }
 
     $('resAccept').addEventListener('click', function () { send('accept'); });
     $('resDecline').addEventListener('click', function () { send('decline'); });
+  }
+
+
+  /* ---------------- tasks on a booking ----------------
+     GoHighLevel keeps tasks against the contact and offers no way to search
+     them across a location, so there is no global task inbox to build. What
+     there is, and what is actually wanted, is the tasks on the booking
+     somebody already has open. */
+  function renderTasks(b) {
+    var box = document.getElementById('resTasks');
+    if (!box) return;
+    if (!b.contactId) {
+      box.innerHTML = '<h3 style="margin:18px 0 6px">Tasks</h3>' +
+        '<p class="muted small">This booking has no contact attached, so it cannot carry tasks.</p>';
+      return;
+    }
+    box.innerHTML = '<h3 style="margin:18px 0 6px">Tasks</h3>' +
+      '<p class="muted small" id="resTasksState">Loading…</p>' +
+      '<div id="resTaskList"></div>' +
+      '<details class="addbox"><summary>Add a task</summary>' +
+        '<div class="addgrid" style="align-items:flex-end">' +
+          '<div style="flex:2"><label class="fld" for="tkTitle">What needs doing</label>' +
+            '<input type="text" id="tkTitle" maxlength="160"></div>' +
+          '<div><label class="fld" for="tkDue">Due</label>' +
+            '<input type="date" id="tkDue"></div>' +
+          '<div><button class="btn" type="button" id="tkAdd">Add</button></div>' +
+        '</div>' +
+        '<div><label class="fld" for="tkNote">Anything else</label>' +
+          '<input type="text" id="tkNote" maxlength="300"></div>' +
+      '</details>' +
+      '<div id="tkErr" class="alert bad" hidden></div>';
+
+    var errBox = document.getElementById('tkErr');
+    function say(t) { errBox.textContent = t || ''; errBox.hidden = !t; }
+
+    function paint(d) {
+      var state = document.getElementById('resTasksState');
+      var list = document.getElementById('resTaskList');
+      if (!d.tasks.length) {
+        state.textContent = 'Nothing on this booking.';
+        list.innerHTML = '';
+        return;
+      }
+      state.textContent = d.open + ' open of ' + d.count + '.';
+      list.innerHTML = '<div class="table-wrap"><table class="list"><tbody>' +
+        d.tasks.map(function (t) {
+          return '<tr>' +
+            '<td style="width:1%"><span class="pill ' + (t.completed ? 'ok' : 'bad') + '">' +
+              (t.completed ? 'done' : 'open') + '</span></td>' +
+            '<td><strong>' + esc(t.title) + '</strong>' +
+              (t.note ? '<br><span class="muted small">' + esc(t.note) + '</span>' : '') + '</td>' +
+            '<td style="white-space:nowrap">' + esc(String(t.dueDate || '').slice(0, 10) || '—') + '</td>' +
+            '<td style="width:1%"><button class="btn ghost small" type="button" ' +
+              'data-tk="' + esc(t.id) + '" data-tk-do="' + (t.completed ? 'reopen' : 'complete') + '">' +
+              (t.completed ? 'Reopen' : 'Done') + '</button></td>' +
+            '</tr>';
+        }).join('') + '</tbody></table></div>';
+
+      [].forEach.call(list.querySelectorAll('[data-tk]'), function (btn) {
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          send({ action: btn.getAttribute('data-tk-do'), taskId: btn.getAttribute('data-tk') },
+            function () { btn.disabled = false; });
+        });
+      });
+    }
+
+    function load() {
+      call('admin-booking-tasks', { token: token, contactId: b.contactId, action: 'list' })
+        .then(function (d) {
+          if (!d || d.ok !== true) {
+            document.getElementById('resTasksState').textContent =
+              (d && d.error) || 'Could not load the tasks.';
+            return;
+          }
+          paint(d);
+        })
+        .catch(function (err) {
+          document.getElementById('resTasksState').textContent = err.message;
+        });
+    }
+
+    function send(extra, done) {
+      say('');
+      var payload = { token: token, contactId: b.contactId };
+      for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
+      call('admin-booking-tasks', payload)
+        .then(function (d) {
+          if (done) done();
+          if (!d || d.ok !== true) { say((d && d.error) || 'That did not go through.'); return; }
+          toast(d.message || 'Done.');
+          load();
+        })
+        .catch(function (err) { if (done) done(); say(err.message); });
+    }
+
+    document.getElementById('tkAdd').addEventListener('click', function () {
+      var title = (document.getElementById('tkTitle').value || '').trim();
+      if (title.length < 3) { say('Give the task a title so somebody knows what it is.'); return; }
+      var btn = document.getElementById('tkAdd');
+      btn.disabled = true;
+      send({
+        action: 'add',
+        title: title,
+        note: (document.getElementById('tkNote').value || '').trim(),
+        dueDate: document.getElementById('tkDue').value || ''
+      }, function () {
+        btn.disabled = false;
+        document.getElementById('tkTitle').value = '';
+        document.getElementById('tkNote').value = '';
+      });
+    });
+
+    load();
   }
 
   /* ---------------- booking queue ---------------- */
