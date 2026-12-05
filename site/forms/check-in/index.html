@@ -7,388 +7,85 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<style>
-:root {
-  --bg:#f5f5f5; --surface:#fff; --ink:#0a0a0a; --muted:#666; --line:#e2e2e2;
-  --accent:#0a0a0a; --accent-ink:#fff; --ok-soft:#eef7ee; --bad:#b3261e; --bad-soft:#fbeceb;
-  --radius:10px; color-scheme:light;
-  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-}
-@media (prefers-color-scheme:dark) {
-  :root:not([data-theme="light"]) {
-    --bg:#000; --surface:#111; --ink:#f5f5f5; --muted:#a3a3a3; --line:#2a2a2a;
-    --accent:#fff; --accent-ink:#000; --ok-soft:#14210f; --bad:#ff8a80; --bad-soft:#2b1514;
-    color-scheme:dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg:#000; --surface:#111; --ink:#f5f5f5; --muted:#a3a3a3; --line:#2a2a2a;
-  --accent:#fff; --accent-ink:#000; --ok-soft:#14210f; --bad:#ff8a80; --bad-soft:#2b1514;
-  color-scheme:dark;
-}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
-.top{background:#000;color:#fff;padding:14px 0}
-.wrap{max-width:640px;margin:0 auto;
-  padding-left:max(16px,env(safe-area-inset-left,0px));
-  padding-right:max(16px,env(safe-area-inset-right,0px))}
-.brand{font-weight:700;font-size:17px;letter-spacing:.02em}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
-  padding:20px;margin:18px 0}
-h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
-h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
-  margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
-h2:first-of-type{margin-top:6px}
-h3{font-size:15px;margin:18px 0 6px}
-p{margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:13px}
-label{display:block;font-size:13px;color:var(--muted);margin:0 0 5px}
-input[type=text],input[type=email],select,input[type=file]{width:100%;font:inherit;color:var(--ink);
-  background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:11px 12px;margin:0 0 14px}
-input:focus,select:focus{outline:2px solid var(--ink);outline-offset:-1px}
-.btn{display:inline-block;width:100%;text-align:center;font:inherit;font-weight:600;
-  background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);
-  border-radius:8px;padding:13px 16px;cursor:pointer}
-.btn[disabled]{opacity:.55;cursor:not-allowed}
-.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line);width:auto;padding:9px 14px;font-weight:500}
-.note{border-radius:8px;padding:12px 14px;font-size:14px;margin:14px 0}
-.note.bad{background:var(--bad-soft);color:var(--bad)}
-.note.ok{background:var(--ok-soft)}
-a{color:var(--ink)}
-.row{display:flex;gap:12px;flex-wrap:wrap}
-.row > div{flex:1;min-width:180px}
-.choice{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
-.choice label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);
-  border-radius:8px;padding:10px 14px;margin:0;color:var(--ink);font-size:14px;cursor:pointer}
-.choice input{margin:0}
-.driver{border:1px solid var(--line);border-radius:8px;padding:14px;margin:0 0 12px}
-.driver .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
-.driver .head strong{font-size:14px}
-.sig{border:1px solid var(--line);border-radius:8px;background:var(--surface);touch-action:none;
-  width:100%;height:170px;display:block}
-.foot{font-size:13px;color:var(--muted);margin-top:18px}
-.vid{border:1px solid var(--line);border-radius:8px;padding:14px;margin:0 0 10px}
-.vid .t{font-weight:600;font-size:14px}
-.vid .d{color:var(--muted);font-size:13.5px;margin-top:3px}
-.step{color:var(--muted);font-size:13px;margin-bottom:4px}
-</style>
+<link rel="stylesheet" href="../wc-form.css">
 </head>
 <body>
 <div class="top"><div class="wrap"><span class="brand">Waka Campa</span></div></div>
-<div class="wrap"><div id="view" class="card">
-  <p class="muted">Loading…</p>
-</div></div>
+<div class="wrap"><div id="view" class="card"><p class="muted">Loading…</p></div></div>
 
+<script src="../wc-form.js"></script>
 <script>
+/* The check-in form, as our own page.
+   What it replaces was a GoHighLevel survey in an iframe whose only link to a
+   customer was an email address in the query string, and that parameter got
+   dropped often enough that five submissions arrived attached to nobody. The
+   booking number and the last name are checked against the bookings we hold
+   before a single question is shown. */
 (function () {
-  /* The check-in form, rebuilt as our own page.
-     What it replaces was a GoHighLevel survey in an iframe whose only link to
-     a customer was an email address in the query string - and that parameter
-     got dropped often enough that five submissions arrived attached to
-     nobody. This asks for the booking number and checks it against bookings
-     we actually hold, so a submission cannot arrive unattached. */
-  var API = 'https://n8n.wakacampa.com/webhook/form-checkin';
-  var view = document.getElementById('view');
-  var state = { drivers: [], sigDrawn: false };
+  WC.start({
+    slug: 'check-in',
+    title: 'Before you travel',
+    intro: 'A few things we need from you, and a short guide to the campervan. It takes about fifteen minutes, and you only do it once.',
+    formTitle: 'Check-in',
+    formIntro: 'Anything marked needed has to be filled in before you can send it.',
+    sendLabel: 'Send it',
+    doneTitle: 'That is everything',
+    doneText: 'Thank you. We have what we need and there is nothing more to do before you travel.',
 
-  function qs(k) {
-    var m = new RegExp('[?&]' + k + '=([^&]*)').exec(location.search);
-    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
-  }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function $(id) { return document.getElementById(id); }
-  function footer() {
-    return '<p class="foot">Waka Campa, ' +
-      '<a href="mailto:support@wakacampa.com">support@wakacampa.com</a>, +64 9 888 0708</p>';
-  }
+    /* Deliberately a list rather than markup. The old form kept this content
+       inside GoHighLevel, where only GoHighLevel could change it. The players
+       are filled in once we have the hosted URLs. */
+    videos: [
+      ['Pick up process', 'Paperwork, the inspection, and where to find your keys.'],
+      ['Electrical system', 'The house battery, mains power, and reading the control panel.'],
+      ['Water system', 'Filling the fresh tank, the sink and shower, draining grey water.'],
+      ['Toilet', 'Using it, emptying it, and where to empty it.'],
+      ['Cooking and fridge', 'The hob, the gas, and keeping food cold on the move.'],
+      ['Heating and ventilation', 'Staying warm without steaming up the windows.'],
+      ['Storage and baggage', 'Where everything goes so it stays put while you drive.'],
+      ['Pre-departure checks and driving', 'The checklist before you turn the key, and handling a bigger vehicle.'],
+      ['Drop off process', 'Fuel, cleaning, and where to leave the keys.'],
+      ['Child restraints', 'Tether points and belts. Skip this one if it does not apply.']
+    ],
 
-  /* ---- the videos ----
-     Deliberately a list rather than markup. The old form kept this content
-     inside GoHighLevel, where only GoHighLevel could change it; here it is
-     data, and the titles below are the ten steps the old survey covered. The
-     players are filled in once we have the hosted URLs. */
-  var VIDEOS = [
-    ['Pick up process', 'Paperwork, the inspection, and where to find your keys.'],
-    ['Electrical system', 'The house battery, mains power, and reading the control panel.'],
-    ['Water system', 'Filling the fresh tank, the sink and shower, draining grey water.'],
-    ['Toilet', 'Using it, emptying it, and where to empty it.'],
-    ['Cooking and fridge', 'The hob, the gas, and keeping food cold on the move.'],
-    ['Heating and ventilation', 'Staying warm without steaming up the windows.'],
-    ['Storage and baggage', 'Where everything goes so it stays put while you drive.'],
-    ['Pre-departure checks and driving', 'The checklist before you turn the key, and handling a bigger vehicle.'],
-    ['Drop off process', 'Fuel, cleaning, and where to leave the keys.'],
-    ['Child restraints', 'Tether points and belts. Skip this one if it does not apply.']
-  ];
+    sections: [
+      { heading: 'Your licence', fields: [
+        { type: 'radio', key: 'licenceEnglish', label: 'Is your licence in English?',
+          options: ['Yes', 'No'], required: true },
+        { type: 'note', text: 'We work with a partner who does NZTA-approved translations. We can arrange it for you, or you can bring your own.' },
+        { type: 'radio', key: 'translation', label: 'Your translation',
+          options: ['Please organise it, NZD 80.00', 'I have my own'],
+          required: true, showWhen: ['licenceEnglish', 'No'],
+          missing: 'Please tell us about your licence translation.' },
+        { type: 'text', key: 'licenceCountry', label: 'Country the licence was issued in',
+          required: true, missing: 'Which country issued your licence?' },
+        { type: 'text', key: 'licenceNumber', label: 'Licence number',
+          required: true, missing: 'Please enter your licence number.' },
+        { type: 'file', key: 'licenceFront', label: 'Photo of your licence, front',
+          accept: 'image/*,application/pdf', required: true,
+          missing: 'We need a photo of the front of your licence.' },
+        { type: 'file', key: 'licenceBack', label: 'Photo of your licence, back',
+          accept: 'image/*,application/pdf' }
+      ] },
 
-  function videoList() {
-    return VIDEOS.map(function (v, i) {
-      return '<div class="vid"><div class="step">' + (i + 1) + ' of ' + VIDEOS.length + '</div>' +
-        '<div class="t">' + esc(v[0]) + '</div>' +
-        '<div class="d">' + esc(v[1]) + '</div></div>';
-    }).join('');
-  }
+      { heading: 'Anyone else driving',
+        intro: 'Everyone who will drive has to be named here. Up to four, and you can leave this empty.',
+        fields: [ { type: 'drivers' } ] },
 
-  /* ---- finding the booking ---- */
+      { heading: 'Before you set off',
+        intro: 'Ten short videos covering how everything in the campervan works. Worth watching now rather than in a car park in the rain.',
+        fields: [ { type: 'videos' } ] },
 
-  function showStart(problem) {
-    view.innerHTML =
-      '<h1>Before you travel</h1>' +
-      '<p class="muted">A few things we need from you, and a short guide to the campervan. ' +
-      'It takes about fifteen minutes, and you only do it once.</p>' +
-      '<h2>Your booking</h2>' +
-      '<label for="bno">Booking number</label>' +
-      '<input type="text" id="bno" autocomplete="off" autocapitalize="characters" spellcheck="false">' +
-      '<label for="lname">Last name</label>' +
-      '<input type="text" id="lname" autocomplete="family-name" spellcheck="false">' +
-      '<label for="email">Email address on the booking</label>' +
-      '<input type="email" id="email" autocomplete="email" spellcheck="false">' +
-      '<button class="btn" type="button" id="go">Start</button>' +
-      '<div id="msg" class="note bad"' + (problem ? '' : ' hidden') + '>' + esc(problem || '') + '</div>' +
-      footer();
-
-    $('bno').value = qs('booking');
-    $('email').value = qs('email');
-    $('go').addEventListener('click', function () {
-      var bno = ($('bno').value || '').trim();
-      var email = ($('email').value || '').trim();
-      if (!bno) { say('Please enter your booking number.'); return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say('Please enter the email address on your booking.'); return; }
-      state.bookingNo = bno;
-      state.lastName = ($('lname').value || '').trim();
-      state.email = email;
-      showForm();
-    });
-    function say(t) { $('msg').textContent = t || ''; $('msg').hidden = !t; }
-  }
-
-  /* ---- the form ---- */
-
-  function showForm() {
-    view.innerHTML =
-      '<h1>Check-in</h1>' +
-      '<p class="muted">Booking <strong>' + esc(state.bookingNo) + '</strong>. ' +
-      'Everything marked needed has to be filled in before you can send it.</p>' +
-
-      '<h2>Your licence</h2>' +
-      '<label>Is your licence in English?</label>' +
-      '<div class="choice">' +
-        '<label><input type="radio" name="eng" value="yes" checked> Yes</label>' +
-        '<label><input type="radio" name="eng" value="no"> No</label>' +
-      '</div>' +
-      '<div id="transBox" hidden>' +
-        '<p class="small muted">We work with a partner who does NZTA-approved translations. ' +
-        'We can arrange it for you, or you can bring your own.</p>' +
-        '<div class="choice">' +
-          '<label><input type="radio" name="trans" value="please" checked> Please organise it, charge me NZD 80.00</label>' +
-          '<label><input type="radio" name="trans" value="own"> I have my own translation</label>' +
-        '</div>' +
-      '</div>' +
-      '<div class="row">' +
-        '<div><label for="country">Country the licence was issued in</label>' +
-          '<input type="text" id="country" autocomplete="country-name"></div>' +
-        '<div><label for="licno">Licence number</label>' +
-          '<input type="text" id="licno" autocapitalize="characters" spellcheck="false"></div>' +
-      '</div>' +
-      '<label for="licFront">Photo of your licence, front</label>' +
-      '<input type="file" id="licFront" accept="image/*,application/pdf">' +
-      '<label for="licBack">Photo of your licence, back</label>' +
-      '<input type="file" id="licBack" accept="image/*,application/pdf">' +
-
-      '<h2>Anyone else driving</h2>' +
-      '<p class="small muted">Everyone who will drive has to be named here. Up to four, and you can leave this empty.</p>' +
-      '<div id="drivers"></div>' +
-      '<p><button class="btn ghost" type="button" id="addDriver">Add a driver</button></p>' +
-
-      '<h2>Before you set off</h2>' +
-      '<p class="small muted">Ten short videos covering how everything in the campervan works. ' +
-      'Worth watching now rather than in a car park in the rain.</p>' +
-      videoList() +
-
-      '<h2>Confirm</h2>' +
-      '<div class="choice">' +
-        '<label><input type="checkbox" id="ack"> I have watched the videos and given accurate information</label>' +
-      '</div>' +
-      '<label for="sig">Your signature</label>' +
-      '<canvas id="sig" class="sig"></canvas>' +
-      '<p><button class="btn ghost" type="button" id="sigClear">Clear signature</button></p>' +
-
-      '<div id="msg" class="note bad" hidden></div>' +
-      '<p style="margin-top:18px"><button class="btn" type="button" id="send">Send it</button></p>' +
-      footer();
-
-    drawDrivers();
-    wireLicence();
-    wireSignature();
-    $('addDriver').addEventListener('click', function () {
-      if (state.drivers.length >= 4) { say('Four is as many as we can take here.'); return; }
-      state.drivers.push({ firstName: '', lastName: '', email: '' });
-      drawDrivers();
-    });
-    $('send').addEventListener('click', submit);
-  }
-
-  function say(t) {
-    var m = $('msg');
-    if (!m) return;
-    m.textContent = t || '';
-    m.hidden = !t;
-    if (t) m.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  function wireLicence() {
-    [].forEach.call(document.getElementsByName('eng'), function (r) {
-      r.addEventListener('change', function () {
-        $('transBox').hidden = document.querySelector('input[name=eng]:checked').value !== 'no';
-      });
-    });
-  }
-
-  function drawDrivers() {
-    var box = $('drivers');
-    box.innerHTML = state.drivers.map(function (d, i) {
-      return '<div class="driver">' +
-        '<div class="head"><strong>Driver ' + (i + 1) + '</strong>' +
-          '<button class="btn ghost" type="button" data-drop="' + i + '">Remove</button></div>' +
-        '<div class="row">' +
-          '<div><label>First name</label><input type="text" data-d="' + i + '" data-f="firstName" value="' + esc(d.firstName) + '"></div>' +
-          '<div><label>Last name</label><input type="text" data-d="' + i + '" data-f="lastName" value="' + esc(d.lastName) + '"></div>' +
-        '</div>' +
-        '<label>Email</label><input type="email" data-d="' + i + '" data-f="email" value="' + esc(d.email) + '">' +
-      '</div>';
-    }).join('');
-
-    [].forEach.call(box.querySelectorAll('[data-d]'), function (el) {
-      el.addEventListener('input', function () {
-        state.drivers[Number(el.getAttribute('data-d'))][el.getAttribute('data-f')] = el.value;
-      });
-    });
-    [].forEach.call(box.querySelectorAll('[data-drop]'), function (btn) {
-      btn.addEventListener('click', function () {
-        state.drivers.splice(Number(btn.getAttribute('data-drop')), 1);
-        drawDrivers();
-      });
-    });
-  }
-
-  /* ---- signature ----
-     A canvas rather than a typed name, because that is what the old survey
-     took and what the agreement expects. It leaves as a png like any other
-     upload. */
-  function wireSignature() {
-    var c = $('sig');
-    var ratio = window.devicePixelRatio || 1;
-    function size() {
-      var w = c.clientWidth, h = c.clientHeight;
-      c.width = w * ratio; c.height = h * ratio;
-      var ctx = c.getContext('2d');
-      ctx.scale(ratio, ratio);
-      ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = getComputedStyle(document.body).color;
-    }
-    size();
-    window.addEventListener('resize', function () { size(); state.sigDrawn = false; });
-
-    var ctx = c.getContext('2d');
-    var drawing = false;
-    function pos(e) {
-      var r = c.getBoundingClientRect();
-      var p = e.touches ? e.touches[0] : e;
-      return { x: p.clientX - r.left, y: p.clientY - r.top };
-    }
-    function start(e) { drawing = true; var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault(); }
-    function move(e) { if (!drawing) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); state.sigDrawn = true; e.preventDefault(); }
-    function end() { drawing = false; }
-    c.addEventListener('mousedown', start); c.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', end);
-    c.addEventListener('touchstart', start, { passive: false });
-    c.addEventListener('touchmove', move, { passive: false });
-    c.addEventListener('touchend', end);
-
-    $('sigClear').addEventListener('click', function () {
-      ctx.clearRect(0, 0, c.width, c.height);
-      state.sigDrawn = false;
-    });
-  }
-
-  function canvasBlob(cb) {
-    var c = $('sig');
-    if (!c || !state.sigDrawn) { cb(null); return; }
-    if (c.toBlob) { c.toBlob(cb, 'image/png'); return; }
-    cb(null);
-  }
-
-  /* ---- sending ---- */
-
-  function submit() {
-    say('');
-    var country = ($('country').value || '').trim();
-    var licno = ($('licno').value || '').trim();
-    var english = document.querySelector('input[name=eng]:checked').value;
-
-    if (!country) { say('Which country issued your licence?'); return; }
-    if (!licno) { say('Please enter your licence number.'); return; }
-    if (!$('licFront').files.length) { say('We need a photo of the front of your licence.'); return; }
-    if (!$('ack').checked) { say('Please confirm you have watched the videos and given accurate information.'); return; }
-    if (!state.sigDrawn) { say('Please sign in the box.'); return; }
-
-    for (var i = 0; i < state.drivers.length; i++) {
-      var d = state.drivers[i];
-      if (!d.firstName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) {
-        say('Driver ' + (i + 1) + ' needs a first name and a working email address, or remove them.');
-        return;
-      }
-    }
-
-    var btn = $('send');
-    btn.disabled = true;
-    btn.textContent = 'Sending…';
-
-    canvasBlob(function (sig) {
-      var form = new FormData();
-      form.append('bookingNo', state.bookingNo);
-      form.append('lastName', state.lastName || '');
-      form.append('email', state.email);
-      form.append('licenceCountry', country);
-      form.append('licenceNumber', licno);
-      form.append('licenceEnglish', english);
-      form.append('translation', english === 'no'
-        ? document.querySelector('input[name=trans]:checked').value : '');
-      form.append('acknowledged', 'yes');
-      form.append('drivers', JSON.stringify(state.drivers));
-      if ($('licFront').files[0]) form.append('licence_front', $('licFront').files[0]);
-      if ($('licBack').files[0]) form.append('licence_back', $('licBack').files[0]);
-      if (sig) form.append('signature', sig, 'signature.png');
-
-      fetch(API, { method: 'POST', body: form })
-        .then(function (r) {
-          return r.json().catch(function () { return null; }).then(function (j) {
-            if (!r.ok || !j || j.ok !== true) {
-              throw new Error((j && j.error) ||
-                'We could not send that just then. Please try again, or write to support@wakacampa.com.');
-            }
-            view.innerHTML =
-              '<h1>That is everything</h1>' +
-              '<p class="muted">Thank you. We have what we need and there is nothing more to do before you travel.</p>' +
-              '<div class="note ok"><strong>Booking ' + esc(state.bookingNo) + '</strong><br>' +
-              j.files + ' file(s) received.</div>' +
-              (j.warning ? '<div class="note bad">' + esc(j.warning) + '</div>' : '') +
-              footer();
-            window.scrollTo(0, 0);
-          });
-        })
-        .catch(function (e) {
-          btn.disabled = false;
-          btn.textContent = 'Send it';
-          say(e && e.message ? e.message : 'Something went wrong. Please try again.');
-        });
-    });
-  }
-
-  showStart('');
-})();
+      { heading: 'Confirm', fields: [
+        { type: 'ack', key: 'acknowledged', required: true,
+          label: 'I have watched the videos and given accurate information',
+          missing: 'Please confirm you have watched the videos and given accurate information.' },
+        { type: 'signature', key: 'signature', label: 'Your signature', required: true,
+          missing: 'Please sign in the box.' }
+      ] }
+    ]
+  });
+}());
 </script>
 </body>
 </html>
-<!-- redeploy 20261205T175425Z -->
