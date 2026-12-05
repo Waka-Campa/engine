@@ -509,6 +509,7 @@ body.sheet-wide #sheetView .head p { display:none; }
         <button type="button" data-qt="accepted">Accepted</button>
         <button type="button" data-qt="expired">Expired</button>
         <button type="button" data-qt="all">All</button>
+        <button type="button" data-qt="legacy">Before the engine</button>
       </div>
 
       <div class="table-wrap">
@@ -1323,9 +1324,6 @@ body.sheet-wide #sheetView .head p { display:none; }
         cell('Total', moneyStr(b.total)) +
         cell('Paid', moneyStr(b.paid)) +
         cell('Still owing', owing > 0 ? moneyStr(owing) : 'nothing') +
-        cell('Receipt', b.receipt && b.receipt.at
-          ? ('uploaded ' + String(b.receipt.at).slice(0, 10))
-          : '') +
         cell('Deposit', b.deposit && b.deposit.status
           ? b.deposit.status + (b.deposit.amount ? ' · ' + moneyStr(b.deposit.amount) : '')
           : '') +
@@ -1339,16 +1337,13 @@ body.sheet-wide #sheetView .head p { display:none; }
       (b.note ? '<h3 style="margin:18px 0 6px">What they told us</h3>' +
         '<p class="muted small" style="white-space:pre-wrap">' + esc(b.note) + '</p>' : '') +
 
-      (b.receipt && b.receipt.url
-        ? '<p class="small" style="margin-top:14px"><a href="' + esc(b.receipt.url) +
-          '" target="_blank" rel="noopener">Open the payment receipt they uploaded</a></p>'
-        : '') +
-
+      '<div id="resReceipts"></div>' +
       '<div id="resTasks"></div>' +
 
       decide;
 
     $('resClose').addEventListener('click', function () { box.hidden = true; });
+    renderReceipts(b);
     renderTasks(b);
     box.hidden = false;
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1430,6 +1425,40 @@ body.sheet-wide #sheetView .head p { display:none; }
     $('qtEmpty').hidden = true;
     loadQuoteForm();
 
+    /* The quotes table only holds what this engine priced. Everything in the
+       Quote Sent stage from before it existed has an opportunity and no
+       quote row, so it is read from the pipeline instead. They are not
+       expired - there is simply no quote on file to expire. */
+    if (qtFilter === 'legacy') {
+      call('admin-bookings', { token: token, scope: 'quote' })
+        .then(function (d) {
+          if (!d || d.ok !== true) {
+            $('qtBody').innerHTML = ''; $('qtCount').textContent = '—';
+            showErr('qtErr', (d && d.error) || 'Could not load them.');
+            return;
+          }
+          qtRows = (d.bookings || []).map(function (b) {
+            return {
+              quoteNo: b.bookingNo || b.ref, ref: b.ref, name: b.name, email: b.email,
+              phone: b.phone, category: b.category, pickup: b.pickup, dropoff: b.dropoff,
+              pickupBranch: b.pickupPlace, dropoffBranch: b.dropoffPlace,
+              days: b.days, people: b.people, total: b.total, currency: 'NZD',
+              createdAt: b.requestedAt, expiresAt: '', openedAt: '', convertedAt: '',
+              opportunityId: b.opportunityId, contactId: b.contactId,
+              dailyRate: 0, bond: 0, insurance: '', lastError: '', bookingRef: '',
+              expired: false, accepted: false, opened: false, legacy: true, link: ''
+            };
+          });
+          $('qtCount').textContent = String(qtRows.length);
+          renderQuotes();
+        })
+        .catch(function (err) {
+          $('qtBody').innerHTML = ''; $('qtCount').textContent = '—';
+          showErr('qtErr', err.message);
+        });
+      return;
+    }
+
     call('admin-quotes', { token: token, filter: qtFilter })
       .then(function (d) {
         if (!d || d.ok !== true) {
@@ -1453,15 +1482,16 @@ body.sheet-wide #sheetView .head p { display:none; }
       body.innerHTML = '';
       $('qtEmpty').hidden = false;
       $('qtEmpty').textContent = qtFilter === 'live'
-        ? 'No quotes are waiting on a customer.'
+        ? 'No quotes are waiting on a customer. Anything quoted before this engine existed is under "Before the engine".'
         : 'Nothing here.';
       return;
     }
     $('qtEmpty').hidden = true;
     body.innerHTML = qtRows.map(function (q, i) {
-      var pill = q.accepted ? '<span class="pill ok">accepted</span>'
-        : (q.expired ? '<span class="pill bad">expired</span>'
-          : '<span class="pill">' + esc(q.opened ? 'opened' : 'sent') + '</span>');
+      var pill = q.legacy ? '<span class="pill">no quote on file</span>'
+        : (q.accepted ? '<span class="pill ok">accepted</span>'
+          : (q.expired ? '<span class="pill bad">expired</span>'
+            : '<span class="pill">' + esc(q.opened ? 'opened' : 'sent') + '</span>'));
       return '<tr' + (q.expired ? ' class="late"' : '') + '>' +
         '<td><strong>' + esc(q.quoteNo || q.ref || '—') + '</strong></td>' +
         '<td>' + esc(q.name || '—') + '</td>' +
@@ -1516,14 +1546,21 @@ body.sheet-wide #sheetView .head p { display:none; }
 
       (q.lastError ? '<div class="alert bad">' + esc(q.lastError) + '</div>' : '') +
 
+      (q.legacy
+        ? '<div class="alert">This one was quoted before the engine existed, so there is no price on file and no link to resend. ' +
+          'To quote it again, offer a new one below.</div>'
+        : '') +
+
+      (q.legacy ? '' :
       '<h3 style="margin:18px 0 6px">Their link</h3>' +
       '<p class="muted small">The page the customer sees, with the price we quoted. Safe to send again if they say it never arrived.</p>' +
       '<div class="addgrid" style="align-items:flex-end">' +
         '<div style="flex:2"><input type="text" id="qtLink" readonly value="' + esc(q.link) + '"></div>' +
         '<div><button class="btn ghost" type="button" id="qtCopy">Copy</button></div>' +
-      '</div>';
+      '</div>');
 
     $('qtClose').addEventListener('click', function () { box.hidden = true; });
+    if (!$('qtCopy')) { box.hidden = false; box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
     $('qtCopy').addEventListener('click', function () {
       var el = $('qtLink');
       el.select();
@@ -1685,6 +1722,91 @@ body.sheet-wide #sheetView .head p { display:none; }
     $('resClear').hidden = true;
     loadRes(resScope);
   });
+
+
+  /* ---------------- receipts on a booking ----------------
+     Read from our own table, not from GoHighLevel, because GoHighLevel's
+     receipt field accepts a write and stores nothing. Matching against the
+     bank is the step that was nowhere before: somebody checked, or nobody
+     did, and now the booking says which. */
+  function renderReceipts(b) {
+    var box = document.getElementById('resReceipts');
+    if (!box) return;
+    box.innerHTML = '<h3 style="margin:18px 0 6px">Payment receipts</h3>' +
+      '<p class="muted small" id="rcState">Loading…</p><div id="rcList"></div>' +
+      '<div id="rcErr" class="alert bad" hidden></div>';
+
+    var errBox = document.getElementById('rcErr');
+    function say(t) { errBox.textContent = t || ''; errBox.hidden = !t; }
+
+    function paint(d) {
+      var state = document.getElementById('rcState');
+      var list = document.getElementById('rcList');
+      if (!state || !list) return;
+      if (!d.receipts.length) {
+        state.textContent = 'None uploaded.';
+        list.innerHTML = '';
+        return;
+      }
+      state.textContent = d.unmatched
+        ? d.unmatched + ' of ' + d.count + ' still to be checked against the bank.'
+        : 'All ' + d.count + ' checked off.';
+      list.innerHTML = '<div class="table-wrap"><table class="list"><tbody>' +
+        d.receipts.map(function (r) {
+          return '<tr>' +
+            '<td style="width:1%"><span class="pill ' + (r.matched ? 'ok' : 'bad') + '">' +
+              (r.matched ? 'matched' : 'to check') + '</span></td>' +
+            '<td><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' +
+              esc(r.fileName || 'receipt') + '</a>' +
+              '<br><span class="muted small">uploaded ' +
+              esc(String(r.uploadedAt).slice(0, 10)) +
+              (r.matchedBy ? ', checked by ' + esc(r.matchedBy) : '') +
+              (r.note ? ' — ' + esc(r.note) : '') + '</span></td>' +
+            '<td style="white-space:nowrap">' +
+              esc(r.amountSaid ? moneyStr(r.amountSaid, r.currency) : 'amount not given') + '</td>' +
+            '<td style="width:1%"><button class="btn ghost small" type="button" ' +
+              'data-rc="' + esc(r.token) + '" data-rc-at="' + esc(r.uploadedAt) + '" ' +
+              'data-rc-do="' + (r.matched ? 'unmatch' : 'match') + '">' +
+              (r.matched ? 'Undo' : 'Matched') + '</button></td>' +
+            '</tr>';
+        }).join('') + '</tbody></table></div>';
+
+      [].forEach.call(list.querySelectorAll('[data-rc]'), function (btn) {
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          call('admin-receipts', {
+            token: token,
+            action: btn.getAttribute('data-rc-do'),
+            receiptToken: btn.getAttribute('data-rc'),
+            uploadedAt: btn.getAttribute('data-rc-at')
+          }).then(function (d2) {
+            btn.disabled = false;
+            if (!d2 || d2.ok !== true) { say((d2 && d2.error) || 'That did not go through.'); return; }
+            toast(d2.message || 'Done.');
+            load();
+          }).catch(function (e) { btn.disabled = false; say(e.message); });
+        });
+      });
+    }
+
+    function load() {
+      call('admin-receipts', {
+        token: token, action: 'list',
+        bookingNo: b.bookingNo || b.ref,
+        opportunityId: b.opportunityId
+      }).then(function (d) {
+        var state = document.getElementById('rcState');
+        if (!state) return;
+        if (!d || d.ok !== true) { state.textContent = (d && d.error) || 'Could not load them.'; return; }
+        paint(d);
+      }).catch(function (e) {
+        var state = document.getElementById('rcState');
+        if (state) state.textContent = e.message;
+      });
+    }
+
+    load();
+  }
 
   /* ---------------- tasks on a booking ----------------
      GoHighLevel keeps tasks against the contact and offers no way to search
