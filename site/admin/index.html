@@ -327,6 +327,7 @@ body.sheet-wide #sheetView .head p { display:none; }
       <button type="button" data-tab="queue">Bookings</button>
       <button type="button" data-tab="res">Reservations</button>
       <button type="button" data-tab="closed">Finished</button>
+      <button type="button" data-tab="quotes">Quotes</button>
       <button type="button" data-tab="fleet">Out of service</button>
       <button type="button" data-tab="rates">Rates</button>
       <button type="button" data-tab="settings">Settings</button>
@@ -489,6 +490,68 @@ body.sheet-wide #sheetView .head p { display:none; }
     </div>
 
     <div class="card" id="resDetail" hidden></div>
+  </section>
+
+  <!-- Quotes: what we have offered, and offering a new one -->
+  <section id="quotesView" hidden>
+    <div class="card">
+      <div class="head">
+        <div>
+          <h2>Quotes</h2>
+          <p class="muted small" style="margin:0">Priced once and written down, so the figure in the email is the figure on the page the customer lands on. A quote is good for seven days.</p>
+        </div>
+        <div class="stat"><div><div class="k">Showing</div><div class="v" id="qtCount">—</div></div></div>
+      </div>
+      <div id="qtErr" class="alert bad" hidden></div>
+
+      <div class="settabs" id="qtTabs" style="margin-bottom:14px">
+        <button type="button" data-qt="live" class="active">Live</button>
+        <button type="button" data-qt="accepted">Accepted</button>
+        <button type="button" data-qt="expired">Expired</button>
+        <button type="button" data-qt="all">All</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Quote</th><th>Hirer</th><th>Campervan</th><th>Pick up</th><th>Nights</th><th>Total</th><th>Status</th><th></th></tr></thead>
+          <tbody id="qtBody"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="qtEmpty" hidden style="margin-top:12px">Nothing here.</p>
+    </div>
+
+    <div class="card" id="qtDetail" hidden></div>
+
+    <div class="card">
+      <div class="head"><div>
+        <h2>Offer a new quote</h2>
+        <p class="muted small" style="margin:0">Priced by the same engine as the website, emailed from the same place, and it lands in Quote Sent like any other. When the customer accepts, the opportunity moves itself.</p>
+      </div></div>
+      <div id="qtNewErr" class="alert bad" hidden></div>
+      <div id="qtNewOk" class="alert" hidden></div>
+
+      <div class="addgrid">
+        <div><label class="fld" for="qnFirst">First name</label><input type="text" id="qnFirst" maxlength="60"></div>
+        <div><label class="fld" for="qnLast">Last name</label><input type="text" id="qnLast" maxlength="60"></div>
+        <div><label class="fld" for="qnEmail">Email</label><input type="text" id="qnEmail" maxlength="160"></div>
+        <div><label class="fld" for="qnPhone">Phone</label><input type="text" id="qnPhone" maxlength="40"></div>
+      </div>
+      <div class="addgrid">
+        <div><label class="fld" for="qnCat">Campervan</label><select id="qnCat"></select></div>
+        <div><label class="fld" for="qnPeople">Travellers</label><input type="number" id="qnPeople" min="1" max="6" value="2"></div>
+      </div>
+      <div class="addgrid">
+        <div><label class="fld" for="qnFrom">Pick up from</label><select id="qnFrom"></select></div>
+        <div><label class="fld" for="qnPick">Pick up date</label><input type="date" id="qnPick"></div>
+        <div><label class="fld" for="qnPickT">Time</label><input type="time" id="qnPickT" value="10:00"></div>
+      </div>
+      <div class="addgrid">
+        <div><label class="fld" for="qnTo">Drop off at</label><select id="qnTo"></select></div>
+        <div><label class="fld" for="qnDrop">Drop off date</label><input type="date" id="qnDrop"></div>
+        <div><label class="fld" for="qnDropT">Time</label><input type="time" id="qnDropT" value="10:00"></div>
+      </div>
+      <div style="margin-top:6px"><button class="btn" type="button" id="qnSend">Price it and email it</button></div>
+    </div>
   </section>
 
   <!-- Out of service -->
@@ -991,7 +1054,7 @@ body.sheet-wide #sheetView .head p { display:none; }
     $('nav').hidden = !on;
     $('signout').hidden = !on;
     if (!on) {
-      ['sheetView', 'queueView', 'resView', 'fleetView', 'ratesView', 'settingsView']
+      ['sheetView', 'queueView', 'resView', 'quotesView', 'fleetView', 'ratesView', 'settingsView']
         .forEach(function (v) { $(v).hidden = true; });
     }
   }
@@ -1034,12 +1097,14 @@ body.sheet-wide #sheetView .head p { display:none; }
     $('sheetView').hidden = name !== 'sheet';
     $('queueView').hidden = name !== 'queue';
     $('resView').hidden = name !== 'res' && name !== 'closed';
+    $('quotesView').hidden = name !== 'quotes';
     $('fleetView').hidden = name !== 'fleet';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
     if (name === 'sheet') loadSheet();
     if (name === 'queue') loadQueue();
     if (name === 'res' || name === 'closed') openResGroup(name);
+    if (name === 'quotes') loadQuotes(qtFilter);
     if (name === 'fleet') loadBlocks();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
@@ -1337,6 +1402,203 @@ body.sheet-wide #sheetView .head p { display:none; }
   }
 
 
+
+
+  /* ---------------- quotes ----------------
+     Reading what we have offered, and offering something new. The new quote
+     goes through exactly the same endpoint the website uses, so there is one
+     pricing engine and one email. Two would eventually disagree, and the
+     customer would be the one who found out. */
+  var qtFilter = 'live';
+  var qtRows = [];
+  var qtCat = null;
+
+  [].forEach.call(document.querySelectorAll('#qtTabs button'), function (b) {
+    b.addEventListener('click', function () { loadQuotes(b.getAttribute('data-qt')); });
+  });
+
+  function loadQuotes(filter) {
+    qtFilter = filter || 'live';
+    showErr('qtErr', '');
+    $('qtDetail').innerHTML = '';
+    $('qtDetail').hidden = true;
+    [].forEach.call(document.querySelectorAll('#qtTabs button'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-qt') === qtFilter);
+    });
+    $('qtCount').textContent = '…';
+    $('qtBody').innerHTML = '<tr><td colspan="8" class="muted">Loading…</td></tr>';
+    $('qtEmpty').hidden = true;
+    loadQuoteForm();
+
+    call('admin-quotes', { token: token, filter: qtFilter })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          $('qtBody').innerHTML = ''; $('qtCount').textContent = '—';
+          showErr('qtErr', (d && d.error) || 'Could not load the quotes.');
+          return;
+        }
+        qtRows = d.quotes || [];
+        $('qtCount').textContent = String(d.count);
+        renderQuotes();
+      })
+      .catch(function (err) {
+        $('qtBody').innerHTML = ''; $('qtCount').textContent = '—';
+        showErr('qtErr', err.message);
+      });
+  }
+
+  function renderQuotes() {
+    var body = $('qtBody');
+    if (!qtRows.length) {
+      body.innerHTML = '';
+      $('qtEmpty').hidden = false;
+      $('qtEmpty').textContent = qtFilter === 'live'
+        ? 'No quotes are waiting on a customer.'
+        : 'Nothing here.';
+      return;
+    }
+    $('qtEmpty').hidden = true;
+    body.innerHTML = qtRows.map(function (q, i) {
+      var pill = q.accepted ? '<span class="pill ok">accepted</span>'
+        : (q.expired ? '<span class="pill bad">expired</span>'
+          : '<span class="pill">' + esc(q.opened ? 'opened' : 'sent') + '</span>');
+      return '<tr' + (q.expired ? ' class="late"' : '') + '>' +
+        '<td><strong>' + esc(q.quoteNo || q.ref || '—') + '</strong></td>' +
+        '<td>' + esc(q.name || '—') + '</td>' +
+        '<td>' + esc(q.category || '—') + '</td>' +
+        '<td>' + esc(resDate(q.pickup)) + '</td>' +
+        '<td>' + esc(String(q.days || '—')) + '</td>' +
+        '<td>' + esc(moneyStr(q.total, q.currency)) + '</td>' +
+        '<td>' + pill + '</td>' +
+        '<td><button class="btn small" type="button" data-qt-open="' + i + '">Open</button></td>' +
+        '</tr>';
+    }).join('');
+    [].forEach.call(body.querySelectorAll('[data-qt-open]'), function (btn) {
+      btn.addEventListener('click', function () { openQuote(Number(btn.getAttribute('data-qt-open'))); });
+    });
+  }
+
+  function openQuote(i) {
+    var q = qtRows[i];
+    if (!q) return;
+    var box = $('qtDetail');
+    function cell(k, v) {
+      return '<div><div class="k">' + esc(k) + '</div><div class="v">' +
+        (v === '' || v === null || v === undefined ? '—' : esc(String(v))) + '</div></div>';
+    }
+    box.innerHTML =
+      '<div class="head"><div>' +
+        '<h2>' + esc(q.quoteNo || q.ref) + ' — ' + esc(q.name) + '</h2>' +
+        '<p class="muted small" style="margin:0">' +
+          esc(q.accepted ? 'Accepted' + (q.bookingRef ? ', booking ' + q.bookingRef : '')
+            : (q.expired ? 'Expired' : (q.opened ? 'Opened, not yet accepted' : 'Sent, not yet opened'))) +
+        '</p></div>' +
+        '<div><button class="btn ghost small" type="button" id="qtClose">Close</button></div></div>' +
+
+      '<div class="resgrid">' +
+        cell('Email', q.email) +
+        cell('Phone', q.phone) +
+        cell('Travellers', q.people || '') +
+        cell('Campervan', q.category) +
+        cell('Pick up', resDate(q.pickup)) +
+        cell('From', q.pickupBranch) +
+        cell('Drop off', resDate(q.dropoff)) +
+        cell('To', q.dropoffBranch) +
+        cell('Nights', q.days) +
+        cell('Daily rate', q.dailyRate ? moneyStr(q.dailyRate, q.currency) : '') +
+        cell('Insurance', q.insurance) +
+        cell('Total', moneyStr(q.total, q.currency)) +
+        cell('Bond', q.bond ? moneyStr(q.bond, q.currency) : '') +
+        cell('Sent', q.createdAt ? resDate(q.createdAt.slice(0, 16)) : '') +
+        cell('Good until', q.expiresAt ? resDate(q.expiresAt.slice(0, 16)) : '') +
+        cell('Opened', q.openedAt ? resDate(q.openedAt.slice(0, 16)) : 'not yet') +
+      '</div>' +
+
+      (q.lastError ? '<div class="alert bad">' + esc(q.lastError) + '</div>' : '') +
+
+      '<h3 style="margin:18px 0 6px">Their link</h3>' +
+      '<p class="muted small">The page the customer sees, with the price we quoted. Safe to send again if they say it never arrived.</p>' +
+      '<div class="addgrid" style="align-items:flex-end">' +
+        '<div style="flex:2"><input type="text" id="qtLink" readonly value="' + esc(q.link) + '"></div>' +
+        '<div><button class="btn ghost" type="button" id="qtCopy">Copy</button></div>' +
+      '</div>';
+
+    $('qtClose').addEventListener('click', function () { box.hidden = true; });
+    $('qtCopy').addEventListener('click', function () {
+      var el = $('qtLink');
+      el.select();
+      try {
+        navigator.clipboard.writeText(el.value).then(function () { toast('Link copied.'); },
+          function () { toast('Select it and copy by hand.'); });
+      } catch (e) { toast('Select it and copy by hand.'); }
+    });
+    box.hidden = false;
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  /* ---- offering a new one ---- */
+
+  function loadQuoteForm() {
+    if (qtCat) return;
+    fetch(API + '/catalogue').then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || d.ok !== true) return;
+        qtCat = d;
+        $('qnCat').innerHTML = (d.categories || []).map(function (c) {
+          return '<option value="' + esc(c.slug) + '">' + esc(c.label) + '</option>';
+        }).join('');
+        var branches = (d.branches || []).map(function (b) {
+          return '<option value="' + esc(b.slug) + '">' + esc(b.label) + '</option>';
+        }).join('');
+        $('qnFrom').innerHTML = branches;
+        $('qnTo').innerHTML = branches;
+      })
+      .catch(function () { /* the form still works if somebody types the dates */ });
+  }
+
+  $('qnSend').addEventListener('click', function () {
+    var err = $('qtNewErr'), ok = $('qtNewOk');
+    function say(t) { err.textContent = t || ''; err.hidden = !t; }
+    ok.hidden = true;
+    say('');
+
+    var first = ($('qnFirst').value || '').trim();
+    var email = ($('qnEmail').value || '').trim();
+    var pick = $('qnPick').value, drop = $('qnDrop').value;
+    if (!first) { say('Give the hirer a first name.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say('That email address does not look right.'); return; }
+    if (!pick || !drop) { say('Both dates are needed before anything can be priced.'); return; }
+    if (drop <= pick) { say('The drop off has to be after the pick up.'); return; }
+
+    var btn = $('qnSend');
+    btn.disabled = true; btn.textContent = 'Pricing…';
+
+    call('quote-send', {
+      token: token,
+      firstName: first,
+      lastName: ($('qnLast').value || '').trim(),
+      email: email,
+      phone: ($('qnPhone').value || '').trim(),
+      category: $('qnCat').value,
+      people: Number($('qnPeople').value) || 2,
+      pickupBranch: $('qnFrom').value,
+      dropoffBranch: $('qnTo').value,
+      pickup: pick + 'T' + ($('qnPickT').value || '10:00'),
+      dropoff: drop + 'T' + ($('qnDropT').value || '10:00')
+    }).then(function (d) {
+      btn.disabled = false; btn.textContent = 'Price it and email it';
+      if (!d || d.ok !== true) { say((d && d.error) || 'That could not be priced.'); return; }
+      ok.className = 'alert';
+      ok.textContent = 'Quote ' + (d.quote_no || d.quoteNo || '') + ' priced at ' +
+        moneyStr(d.total) + ' and emailed to ' + email + '.';
+      ok.hidden = false;
+      ['qnFirst', 'qnLast', 'qnEmail', 'qnPhone'].forEach(function (id) { $(id).value = ''; });
+      loadQuotes('live');
+    }).catch(function (e) {
+      btn.disabled = false; btn.textContent = 'Price it and email it';
+      say(e.message);
+    });
+  });
 
   /* ---------------- finding one booking ----------------
      Two steps, because they answer different questions. Typing narrows the
