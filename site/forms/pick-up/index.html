@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waka Campa Pick-up</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../wc-form.css">
+</head>
+<body>
+<div class="top"><div class="wrap"><span class="brand">Waka Campa</span></div></div>
+<div class="wrap"><div id="view" class="card"><p class="muted">Loading…</p></div></div>
+
+<script src="../wc-form.js"></script>
+<script>
+/* The pick-up inspection, as our own page.
+   The questions are the ones the GoHighLevel survey asked, kept word for word
+   where the wording was doing work, so that a photo taken today and a photo
+   taken last month are answering the same question. The difference is that
+   they are now in this repository rather than inside a vendor's form builder,
+   and the submission is tied to a booking we hold rather than to an email
+   address in a query string. */
+(function () {
+  var GUIDE = 'https://assets.cdn.filesafe.space/va82O7V3l50t4My9T2zQ/media/';
+  var SHOT = 'https://images.leadconnectorhq.com/image/f_webp/q_85/r_1000/u_https://storage.googleapis.com/highlevel-backend.appspot.com/location/wMnxsKTekNKeaukJxYh8/form/ZR86dDbO7tGoBKZkVppr/';
+
+  var FUEL = ['Empty', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8', 'Full'];
+
+  /* Each group is ticked only where something is RIGHT, so what is left
+     unticked is the finding. That is how the old survey asked it and how the
+     depot reads it. */
+  function issueBlock(prefix, label) {
+    return [
+      { type: 'radio', key: prefix + 'Issue', label: label, options: ['No', 'Yes'], required: true },
+      { type: 'textarea', key: prefix + 'IssueText', label: 'What is wrong?', required: true,
+        showWhen: [prefix + 'Issue', 'Yes'],
+        missing: 'Please say what is wrong, or change the answer to No.' },
+      { type: 'file', key: prefix + 'IssuePhotos', label: 'Photos or video of it',
+        multiple: true, accept: 'image/*,video/*', showWhen: [prefix + 'Issue', 'Yes'] }
+    ];
+  }
+
+  WC.start({
+    slug: 'pick-up',
+    title: 'Vehicle pick up',
+    intro: 'This is where you check a few boxes and take a few photos before you go. It usually takes ten to fifteen minutes.',
+    formTitle: 'Pick-up inspection',
+    formIntro: 'Work through it standing at the campervan. Anything marked needed has to be filled in before you can send it.',
+    sendLabel: 'Send the inspection',
+    doneTitle: 'You are good to go',
+    doneText: 'Thank you. The inspection is recorded against your booking. Enjoy the trip.',
+
+    sections: [
+      { heading: 'Getting here', fields: [
+        { type: 'radio', key: 'shuttle', label: 'How did you access the pick up location?',
+          options: ['I took the shuttle', 'I made my own way'], required: true },
+        { type: 'rating', key: 'shuttleRating', label: 'How was the shuttle?',
+          showWhen: ['shuttle', 'I took the shuttle'] }
+      ] },
+
+      { heading: 'Campervan exterior photos',
+        intro: 'Four photos, one from each corner, taken the way this guide shows.',
+        fields: [
+          { type: 'guide', src: GUIDE + '69c9d1ec887f5a582ca6b6d4.png', alt: 'How to photograph the campervan' },
+          { type: 'guide', src: GUIDE + '69c9d1ec887f5a24f2a6b6d3.png', alt: 'Front left corner' },
+          { type: 'file', key: 'frontLeft', label: 'Front left corner', required: true,
+            missing: 'We need the front left corner photo.' },
+          { type: 'guide', src: GUIDE + '69c9d1ecf62c49efb02d2144.png', alt: 'Front right corner' },
+          { type: 'file', key: 'frontRight', label: 'Front right corner', required: true,
+            missing: 'We need the front right corner photo.' },
+          { type: 'guide', src: GUIDE + '69c9d1edcfb25fa855cc16bf.png', alt: 'Rear left corner' },
+          { type: 'file', key: 'rearLeft', label: 'Rear left corner', required: true,
+            missing: 'We need the rear left corner photo.' },
+          { type: 'guide', src: GUIDE + '69c9d1ecef350c5182e411fe.png', alt: 'Rear right corner' },
+          { type: 'file', key: 'rearRight', label: 'Rear right corner', required: true,
+            missing: 'We need the rear right corner photo.' }
+        ] },
+
+      { heading: 'Exterior checks', fields: [
+        { type: 'checks', key: 'exteriorOk', allKey: 'exteriorAll', label: 'Tick only if in good condition',
+          options: ['Tires', 'Windscreen', 'Headlights', 'Turn Signal Lights', 'Brake Lights'] }
+      ].concat(issueBlock('exterior', 'Is there any exterior issue to report?')) },
+
+      { heading: 'Campervan interior photos',
+        intro: 'Two photos of the inside, front and rear, as the guides show.',
+        fields: [
+          { type: 'guide', src: SHOT + '02f87de8-3126-4f39-bb0d-74d15823079d.jpeg', alt: 'Rear interior' },
+          { type: 'file', key: 'rearInterior', label: 'Rear interior photo', required: true,
+            missing: 'We need the rear interior photo.' },
+          { type: 'guide', src: SHOT + 'bdeeb383-98aa-409a-85ff-f89c1943d474.jpeg', alt: 'Front interior' },
+          { type: 'file', key: 'frontInterior', label: 'Front interior photo', required: true,
+            missing: 'We need the front interior photo.' }
+        ] },
+
+      { heading: 'Linens, beddings and other accessories', fields: [
+        { type: 'checks', key: 'accessoriesOk', allKey: 'accessoriesAll', label: 'Tick only if complete',
+          options: ['Beddings', 'Linen', 'Child Seat', 'Cleaning Accessories', 'Kitchen Accessories',
+            'Outdoor Table', 'Outdoor Chairs', 'Snow Chains'] }
+      ].concat(issueBlock('accessories', 'Is there any issue to report?')) },
+
+      { heading: 'Electrical system checks',
+        intro: 'Turn ON the switches on the Power Switch Control Panel to confirm the electrical systems are working.',
+        fields: [
+          { type: 'guide', src: GUIDE + '69c3ae7447f2e04edbdfd7a7.png', alt: 'Power switch control panel' },
+          { type: 'checks', key: 'electricalOk', allKey: 'electricalAll', label: 'Tick only if working',
+            options: ['DC Outlet (USB Ports)', 'Fridge', 'Ceiling Downlights', 'Radio', 'Stove',
+              'Toilet Flush', 'Kitchen Water Tap', 'Fresh Water Pump'] }
+        ].concat(issueBlock('interior', 'Is there any interior issue you want to report?')) },
+
+      { heading: 'Other electrical items', fields: [
+        { type: 'checks', key: 'otherOk', allKey: 'otherAll', label: 'Tick only if functioning properly',
+          options: ['Vehicle Dome Lights', 'Window Switches', 'Door Locks', 'Radio',
+            'Airconditioner', 'Horn', 'Windshield Wiper'] }
+      ].concat(issueBlock('other', 'Is there any other issue you want to report?')) },
+
+      { heading: 'Dashboard checks', fields: [
+        { type: 'number', key: 'odometer', label: 'Pick-up odometer reading', required: true,
+          missing: 'Please enter the odometer reading.' },
+        { type: 'radio', key: 'fuel', label: 'Pick-up fuel level', options: FUEL, required: true,
+          missing: 'Please choose the fuel level.' },
+        { type: 'note', text: 'Make sure the photo shows both the odometer and the fuel gauge.' },
+        { type: 'file', key: 'gaugeCluster', label: 'Gauge cluster photo', required: true,
+          missing: 'We need the gauge cluster photo.' }
+      ] },
+
+      { heading: 'Anything else',
+        fields: issueBlock('anythingElse', 'Is there anything else you would like to mention or report?') },
+
+      { heading: 'Acknowledgement', fields: [
+        { type: 'ack', key: 'acknowledged', required: true,
+          label: 'By taking possession of the vehicle, I acknowledge that this inspection represents the condition of the vehicle for this booking.',
+          missing: 'Please tick the acknowledgement before you send it.' },
+        { type: 'signature', key: 'signature', label: "Hirer's signature", required: true,
+          missing: 'Please sign in the box.' }
+      ] }
+    ]
+  });
+}());
+</script>
+</body>
+</html>
