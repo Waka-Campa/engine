@@ -42,6 +42,7 @@
 <div class="wrap"><div id="view" class="card"><p class="muted">Loading…</p></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="wc-font.js"></script>
 <script>
 /* The rental agreement, signed on our own page.
  *
@@ -399,6 +400,16 @@
   /* ---------------- the PDF ---------------- */
   function buildPdf(signers) {
     var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
+
+    /* The agreement is printed in a font that carries macrons. If it fails to
+       register we fall back to Helvetica and strip the accents, which is what
+       this page did before and is still better than losing a letter. */
+    var FONT = 'helvetica';
+    var unicode = false;
+    if (window.WC_FONT && window.WC_FONT.register(doc)) {
+      FONT = window.WC_FONT.family;
+      unicode = true;
+    }
     var W = doc.internal.pageSize.getWidth();
     var H = doc.internal.pageSize.getHeight();
     var M = 42, y = M, right = W - M;
@@ -410,6 +421,7 @@
        character. The page on screen is unaffected. */
     var plain = function (s) {
       var v = String(s === undefined || s === null ? '' : s);
+      if (unicode) return v;
       try { return v.normalize('NFD').replace(/[̀-ͯ]/g, ''); }
       catch (e) { return v; }
     };
@@ -419,7 +431,7 @@
       doc.addPage(); y = M;
     };
     var text = function (s, size, style, x, maxW) {
-      doc.setFont('helvetica', style || 'normal'); doc.setFontSize(size || 10);
+      doc.setFont(FONT, style || 'normal'); doc.setFontSize(size || 10);
       var lines = doc.splitTextToSize(plain(s), maxW || (right - M));
       lines.forEach(function (ln) {
         need(size ? size + 4 : 14);
@@ -431,13 +443,13 @@
     var rule = function () { need(10); doc.setDrawColor(190); doc.line(M, y, right, y); y += 10; };
     var heading = function (s) {
       gap(6); need(22);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+      doc.setFont(FONT, 'bold'); doc.setFontSize(9.5);
       doc.text(plain(s).toUpperCase(), M, y); y += 5;
       doc.setDrawColor(150); doc.line(M, y, right, y); y += 12;
     };
     var pair = function (k, v) {
       need(15);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      doc.setFont(FONT, 'normal'); doc.setFontSize(10);
       doc.setTextColor(110); doc.text(plain(k), M, y);
       doc.setTextColor(20);
       var lines = doc.splitTextToSize(plain(v), right - M - 120);
@@ -446,7 +458,7 @@
     };
     var row = function (label, amount, bold) {
       need(16);
-      doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(10);
+      doc.setFont(FONT, bold ? 'bold' : 'normal'); doc.setFontSize(10);
       doc.setTextColor(20);
       var lines = doc.splitTextToSize(plain(label), right - M - 110);
       doc.text(lines[0] || '', M, y);
@@ -456,15 +468,15 @@
     };
 
     /* header */
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+    doc.setFont(FONT, 'bold'); doc.setFontSize(9);
     doc.setTextColor(20);
     doc.text(plain(A.company.name), right, y, { align: 'right' });
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(110);
+    doc.setFont(FONT, 'normal'); doc.setTextColor(110);
     doc.text(plain(A.company.town), right, y + 12, { align: 'right' });
     doc.text(plain('Tel: ' + A.company.phone), right, y + 24, { align: 'right' });
     doc.text(plain(A.company.email), right, y + 36, { align: 'right' });
     doc.setTextColor(20);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+    doc.setFont(FONT, 'bold'); doc.setFontSize(14);
     doc.text(plain('Rental Agreement #: ' + A.number), M, y + 10);
     y += 52;
     rule();
@@ -538,7 +550,7 @@
       }
       y += 60;
       doc.setDrawColor(150); doc.line(M, y, M + 230, y); y += 12;
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110);
+      doc.setFont(FONT, 'normal'); doc.setFontSize(9); doc.setTextColor(110);
       doc.text(plain('Signed by ' + s.name + ' (' + s.role + ') on ' + s.at), M, y);
       doc.setTextColor(20);
       y += 18;
@@ -567,7 +579,7 @@
     var pages = doc.internal.getNumberOfPages();
     for (var i = 1; i <= pages; i++) {
       doc.setPage(i);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(140);
+      doc.setFont(FONT, 'normal'); doc.setFontSize(8); doc.setTextColor(140);
       doc.text('Waka Campa rental agreement ' + A.number + ', Part A, terms version '
         + A.terms.version + '  -  page ' + i + ' of ' + pages, M, H - 24);
     }
