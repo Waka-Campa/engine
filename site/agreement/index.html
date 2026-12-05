@@ -197,10 +197,21 @@
       + '<div><span>Phone</span><b>' + esc(A.hirer.phone) + '</b></div>'
       + '</div>'
       + '<div class="row">'
-      + '<div><label for="hlic">Licence number</label>'
-      + '<input id="hlic" type="text" value="' + esc(A.hirer.licence_number) + '"></div>'
-      + '<div><label for="hcty">Licence issued in</label>'
-      + '<input id="hcty" type="text" value="' + esc(A.hirer.licence_country) + '"></div>'
+      + '<div><label for="hlic">Licence number (needed)</label>'
+      + '<input id="hlic" type="text" autocomplete="off" value="'
+      + esc(A.hirer.licence_number) + '"></div>'
+      + '<div><label for="hcty">Licence issued in (needed)</label>'
+      + '<input id="hcty" type="text" autocomplete="country-name" placeholder="e.g. New Zealand" value="'
+      + esc(A.hirer.licence_country) + '"></div>'
+      + '</div>'
+      /* Date of birth and address print on the agreement and nothing before
+         this ever asked for them, so they are asked here and required. */
+      + '<div class="row">'
+      + '<div><label for="hdob">Date of birth (needed)</label>'
+      + '<input id="hdob" type="date" value="' + esc(A.hirer.dob) + '"></div>'
+      + '<div><label for="hadr">Address (needed)</label>'
+      + '<input id="hadr" type="text" autocomplete="street-address" placeholder="Street, town, country" value="'
+      + esc(A.hirer.address) + '"></div>'
       + '</div>'
 
       + '<h2>Vehicle</h2>'
@@ -284,9 +295,9 @@
         + '<div><label>Email</label><input type="text" data-d="' + i + '" data-f="email" value="'
         + esc(d.email) + '"></div>'
         + '</div><div class="row">'
-        + '<div><label>Licence number</label><input type="text" data-d="' + i
+        + '<div><label>Licence number (needed)</label><input type="text" data-d="' + i
         + '" data-f="licence_number" value="' + esc(d.licence_number) + '"></div>'
-        + '<div><label>Licence issued in</label><input type="text" data-d="' + i
+        + '<div><label>Licence issued in (needed)</label><input type="text" data-d="' + i
         + '" data-f="licence_country" value="' + esc(d.licence_country) + '"></div>'
         + '</div></div>';
     }).join('');
@@ -487,8 +498,10 @@
 
     heading('Hirer');
     pair('Name', A.hirer.name);
+    pair('Date of birth', signers[0].dob || '');
     pair('Licence No.', signers[0].licence_number || '');
     pair('Issued In', signers[0].licence_country || '');
+    pair('Address', signers[0].address || '');
     pair('Phone', A.hirer.phone);
     pair('Email', A.hirer.email);
 
@@ -605,12 +618,23 @@
 
     var hlic = ($('hlic').value || '').trim();
     var hcty = ($('hcty').value || '').trim();
+    var hdob = ($('hdob').value || '').trim();
+    var hadr = ($('hadr').value || '').trim();
     if (!hlic) { fail('Please enter your licence number.'); return; }
+    if (!hcty) { fail('Please enter the country that issued your licence.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(hdob)) { fail('Please enter your date of birth.'); return; }
+    if (hdob > new Date().toISOString().slice(0, 10)) {
+      fail('That date of birth is in the future.'); return;
+    }
+    if (!hadr) { fail('Please enter your address.'); return; }
 
     for (var i = 0; i < drivers.length; i++) {
       if (!drivers[i].name.trim()) { fail('Driver ' + (i + 1) + ' needs a full name.'); return; }
       if (!drivers[i].licence_number.trim()) {
         fail(drivers[i].name + ' needs a licence number.'); return;
+      }
+      if (!drivers[i].licence_country.trim()) {
+        fail(drivers[i].name + ' needs the country that issued their licence.'); return;
       }
     }
 
@@ -618,7 +642,7 @@
     if (!pads.hirer || !pads.hirer.signed) { fail('The hirer has to sign.'); return; }
     signers.push({
       role: 'hirer', name: A.hirer.name, email: A.hirer.email,
-      licence_number: hlic, licence_country: hcty,
+      licence_number: hlic, licence_country: hcty, dob: hdob, address: hadr,
       at: pads.hirer.at, image: pads.hirer.data
     });
     for (var j = 0; j < drivers.length; j++) {
@@ -646,7 +670,8 @@
          upload for nothing. */
       return {
         role: s.role, name: s.name, email: s.email,
-        licence_number: s.licence_number, licence_country: s.licence_country
+        licence_number: s.licence_number, licence_country: s.licence_country,
+        dob: s.dob || '', address: s.address || ''
       };
     })));
     body.append('file', blob, 'agreement.pdf');
