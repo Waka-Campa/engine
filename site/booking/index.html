@@ -927,7 +927,6 @@ textarea { resize: vertical; min-height: 80px; }
         email: $('email').value.trim(),
         phone: fullPhone(),
         heardVia: ($('heardVia') || {}).value || '',
-      heardVia: ($('heardVia') || {}).value || '',
         pickupBranch: $('pickupBranch').value,
         dropoffBranch: $('dropoffBranch').value,
         pickupDate: $('pickupDate').value,
@@ -936,6 +935,14 @@ textarea { resize: vertical; min-height: 80px; }
         dropoffTime: $('dropoffTime').value,
         category: cat,
         people: $('people').value,
+        /* The cover and the extras the customer actually chose.
+           Left out until 5 December, and the price on the page was not the
+           price we booked. Somebody taking Risk Taker was shown 1322 and
+           charged 1742, because the engine fell back to the default cover;
+           somebody adding a child seat was shown the charge and never billed
+           for it. Both figures are decided here, so both have to travel. */
+        insurance: insuranceChoice,
+        extras: extrasChosen,
         note: ''
       })
     })
