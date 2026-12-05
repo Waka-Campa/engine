@@ -1258,6 +1258,9 @@ body.sheet-wide #sheetView .head p { display:none; }
         cell('Total', moneyStr(b.total)) +
         cell('Paid', moneyStr(b.paid)) +
         cell('Still owing', owing > 0 ? moneyStr(owing) : 'nothing') +
+        cell('Receipt', b.receipt && b.receipt.at
+          ? ('uploaded ' + String(b.receipt.at).slice(0, 10))
+          : '') +
         cell('Deposit', b.deposit && b.deposit.status
           ? b.deposit.status + (b.deposit.amount ? ' · ' + moneyStr(b.deposit.amount) : '')
           : '') +
@@ -1270,6 +1273,11 @@ body.sheet-wide #sheetView .head p { display:none; }
 
       (b.note ? '<h3 style="margin:18px 0 6px">What they told us</h3>' +
         '<p class="muted small" style="white-space:pre-wrap">' + esc(b.note) + '</p>' : '') +
+
+      (b.receipt && b.receipt.url
+        ? '<p class="small" style="margin-top:14px"><a href="' + esc(b.receipt.url) +
+          '" target="_blank" rel="noopener">Open the payment receipt they uploaded</a></p>'
+        : '') +
 
       '<div id="resTasks"></div>' +
 
