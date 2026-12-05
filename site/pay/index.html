@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waka Campa Payment Options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root {
+  /* Waka Campa: black and white, the same as the booking and quote pages. */
+  --bg:#f5f5f5; --surface:#fff; --ink:#0a0a0a; --muted:#666; --line:#e2e2e2;
+  --accent:#0a0a0a; --accent-ink:#fff; --ok-soft:#eef7ee; --bad:#b3261e; --bad-soft:#fbeceb;
+  --radius:10px; color-scheme:light;
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#000; --surface:#111; --ink:#f5f5f5; --muted:#a3a3a3; --line:#2a2a2a;
+    --accent:#fff; --accent-ink:#000; --ok-soft:#14210f; --bad:#ff8a80; --bad-soft:#2b1514;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg:#000; --surface:#111; --ink:#f5f5f5; --muted:#a3a3a3; --line:#2a2a2a;
+  --accent:#fff; --accent-ink:#000; --ok-soft:#14210f; --bad:#ff8a80; --bad-soft:#2b1514;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+.top{background:#000;color:#fff;padding:14px 0}
+.wrap{max-width:620px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand{font-weight:700;font-size:17px;letter-spacing:.02em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:20px;margin:18px 0}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+  margin:22px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+p{margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:13px}
+dl{display:grid;grid-template-columns:40% 60%;gap:8px 0;margin:0}
+dt{color:var(--muted);font-size:14px;min-width:0}
+dd{margin:0;font-size:14px;min-width:0;overflow-wrap:anywhere}
+.opt{display:block;width:100%;text-align:left;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:0 0 12px;
+  font:inherit;color:var(--ink);cursor:pointer}
+.opt:hover{border-color:var(--ink)}
+.opt[disabled]{opacity:.55;cursor:not-allowed}
+.opt .t{font-weight:700;font-size:16px;display:block;margin-bottom:4px}
+.opt .d{color:var(--muted);font-size:13.5px;display:block}
+.note{border-radius:8px;padding:12px 14px;font-size:14px;margin:14px 0}
+.note.bad{background:var(--bad-soft);color:var(--bad)}
+.note.ok{background:var(--ok-soft)}
+a{color:var(--ink)}
+.foot{font-size:13px;color:var(--muted);margin-top:18px}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><span class="brand">Waka Campa</span></div></div>
+<div class="wrap"><div id="view" class="card">
+  <p class="muted">Loading your booking…</p>
+</div></div>
+
+<script>
+(function () {
+  /* The engine holds the booking; this page only asks the question and shows
+     the answer. No card number ever reaches this page: the card option hands
+     over to Stripe's own hosted page and comes back with a session id. */
+  var API = 'https://n8n.wakacampa.com/webhook/pay';
+  var view = document.getElementById('view');
+
+  function qs(k) {
+    var m = new RegExp('[?&]' + k + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  var token = qs('t');
+  var sessionId = qs('session_id');
+  var cancelled = qs('cancelled');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function money(n, cur) {
+    var v = Math.round(Number(n) * 100) / 100;
+    if (!isFinite(v)) return '';
+    return (cur || 'NZD') + ' $' + v.toFixed(2);
+  }
+  var DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function when(iso) {
+    if (!iso) return '';
+    var d = new Date(String(iso).length <= 16 ? iso + ':00Z' : iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONS[d.getUTCMonth()] +
+      ' ' + d.getUTCFullYear();
+  }
+
+  function message(title, body, kind) {
+    view.innerHTML = '<h1>' + esc(title) + '</h1>' +
+      '<p class="muted">' + esc(body) + '</p>' + footer();
+    view.className = 'card';
+    if (kind === 'bad') view.insertAdjacentHTML('afterbegin', '');
+  }
+  function footer() {
+    return '<p class="foot">Waka Campa, ' +
+      '<a href="mailto:support@wakacampa.com">support@wakacampa.com</a>, +64 9 888 0708</p>';
+  }
+
+  function summary(b) {
+    var rows = '';
+    rows += '<dt>Booking</dt><dd><strong>' + esc(b.booking_no || b.ref) + '</strong></dd>';
+    if (b.category) rows += '<dt>Campervan</dt><dd>' + esc(b.category) + '</dd>';
+    if (b.pickup_iso) {
+      rows += '<dt>Pick up</dt><dd>' + esc(when(b.pickup_iso)) +
+        (b.pickup_place ? '<br><span class="muted small">' + esc(b.pickup_place) + '</span>' : '') +
+        '</dd>';
+    }
+    if (b.dropoff_iso) rows += '<dt>Drop off</dt><dd>' + esc(when(b.dropoff_iso)) + '</dd>';
+    if (Number(b.total) > 0) {
+      rows += '<dt>Total hire</dt><dd>' + esc(money(b.total, b.currency)) + '</dd>';
+    }
+    return '<h2>Your booking</h2><dl>' + rows + '</dl>';
+  }
+
+  function showOptions(b) {
+    var already = b.card_last4
+      ? '<div class="note ok"><strong>We already have a card on file</strong><br>' +
+        esc(b.card_brand) + ' ending ' + esc(b.card_last4) +
+        '. There is nothing more to do unless you want to change it.</div>'
+      : '';
+    var cancelNote = cancelled
+      ? '<div class="note">You came back without finishing. Nothing was saved and nothing ' +
+        'was charged. You can try again below.</div>'
+      : '';
+
+    view.innerHTML =
+      '<h1>How would you like to pay?</h1>' +
+      '<p class="muted">Kia ora ' + esc(b.first_name) + '. Choose one and we will take it from there.</p>' +
+      summary(b) +
+      '<h2>Choose one</h2>' + cancelNote + already +
+      '<button class="opt" type="button" data-choice="card">' +
+        '<span class="t">Card</span>' +
+        '<span class="d">You are taken to Stripe, our payment provider, to enter your card once. ' +
+        'Nothing is charged there and then. We use it for the deposit, the balance before pick up, ' +
+        'and the refundable bond. Your card details are held by Stripe, never by us.</span>' +
+      '</button>' +
+      '<button class="opt" type="button" data-choice="bank">' +
+        '<span class="t">Bank transfer</span>' +
+        '<span class="d">We email you our account details and you transfer the deposit. ' +
+        'We still need a card on file for the bond at pick up, and our team will arrange ' +
+        'that with you before you travel.</span>' +
+      '</button>' +
+      '<div id="msg" class="note bad" hidden></div>' +
+      footer();
+
+    var msg = document.getElementById('msg');
+    var buttons = view.querySelectorAll('.opt');
+    function lock(on) {
+      for (var i = 0; i < buttons.length; i++) buttons[i].disabled = on;
+    }
+    function say(t) { msg.textContent = t || ''; msg.hidden = !t; }
+
+    for (var i = 0; i < buttons.length; i++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          say(''); lock(true);
+          var was = btn.querySelector('.t').textContent;
+          btn.querySelector('.t').textContent = 'One moment…';
+          post({ t: token, choice: btn.getAttribute('data-choice') })
+            .then(function (r) {
+              if (r.ok && r.body && r.body.redirect) { location.href = r.body.redirect; return; }
+              if (r.ok && r.body && r.body.choice === 'bank') { showBank(r.body.booking || b); return; }
+              say((r.body && r.body.error) ||
+                'Something went wrong. Please try again, or reply to your email.');
+              lock(false); btn.querySelector('.t').textContent = was;
+            })
+            .catch(function () {
+              say('We could not reach us just then. Please try again.');
+              lock(false); btn.querySelector('.t').textContent = was;
+            });
+        });
+      })(buttons[i]);
+    }
+  }
+
+  function showBank(b) {
+    view.innerHTML =
+      '<h1>Bank transfer it is</h1>' +
+      '<p class="muted">Thanks ' + esc(b.first_name) + '. Our team will email our account details to ' +
+      esc(b.email) + ' shortly, with the amount and the reference to use.</p>' +
+      '<div class="note ok"><strong>Booking ' + esc(b.booking_no || b.ref) + '</strong><br>' +
+      'Please use that as the reference on the transfer so we can match it straight away.</div>' +
+      '<p class="small muted">We will still need a card on file for the refundable bond at pick up. ' +
+      'Our team will arrange that with you before you travel, so there is nothing to sort out at ' +
+      'the depot.</p>' +
+      '<p><a href="?t=' + encodeURIComponent(token) + '">Change your mind and pay by card instead</a></p>' +
+      footer();
+  }
+
+  function showSaved(card, b) {
+    var brand = card && card.brand ? card.brand.charAt(0).toUpperCase() + card.brand.slice(1) : 'Card';
+    view.innerHTML =
+      '<h1>Your card is on file</h1>' +
+      '<p class="muted">Thank you. Nothing has been charged yet.</p>' +
+      '<div class="note ok"><strong>' + esc(brand) + ' ending ' + esc(card.last4) + '</strong><br>' +
+      'Held securely by Stripe for booking ' + esc(b.booking_no || b.ref) + '.</div>' +
+      '<p class="small muted">We will use it for the deposit, the balance before pick up, and the ' +
+      'refundable bond that is released after you return the campervan. We will always tell you ' +
+      'before we charge anything.</p>' +
+      footer();
+  }
+
+  function call(url, opts) {
+    return fetch(url, opts).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, body: j }; })
+        .catch(function () { return { ok: false, body: null }; });
+    });
+  }
+  function post(payload) {
+    return call(API, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload) });
+  }
+
+  if (!token) {
+    message('That link is not right',
+      'The link in your email looks incomplete. Copy the whole thing, or reply to the email and we will send a fresh one.');
+    return;
+  }
+
+  var url = API + '?t=' + encodeURIComponent(token) +
+    (sessionId ? '&session_id=' + encodeURIComponent(sessionId) : '');
+
+  call(url).then(function (r) {
+    if (!r.body) {
+      message('We could not load your booking',
+        'Please refresh the page, or reply to your email and we will help.');
+      return;
+    }
+    if (r.body.ok !== true) {
+      message(r.body.title || 'We could not load your booking',
+        r.body.error || 'Please reply to your email and we will help.');
+      return;
+    }
+    /* Coming back from Stripe. */
+    if (sessionId) {
+      if (r.body.saved) { showSaved(r.body.card || {}, r.body.booking || {}); return; }
+      message('That did not go through',
+        (r.body.why || 'The card page did not complete') +
+        '. Nothing has been charged and your booking is unchanged. Open your link again to try once more.');
+      return;
+    }
+    showOptions(r.body.booking || {});
+  }).catch(function () {
+    message('We could not load your booking',
+      'Please refresh the page, or reply to your email and we will help.');
+  });
+})();
+</script>
+</body>
+</html>
