@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waka Campa Rental Agreement</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../forms/wc-form.css">
+<style>
+  /* The document itself. Deliberately plainer than the rest of the forms:
+     this is a contract somebody is about to sign, and it should look like
+     one on the screen as well as in the PDF. */
+  .doc { font-size: 14.5px; }
+  .doc .hdr { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 16px; }
+  .doc .hdr .co { text-align: right; font-size: 13px; color: var(--muted); }
+  .doc .no { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .kv { display: grid; grid-template-columns: 1fr; gap: 4px; margin: 0 0 14px; }
+  .kv div { display: flex; gap: 10px; }
+  .kv span { color: var(--muted); flex: 0 0 132px; }
+  .kv b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+  table.rates { width: 100%; border-collapse: collapse; margin: 0 0 6px; font-size: 14.5px; }
+  table.rates td { padding: 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.rates td.amt { text-align: right; white-space: nowrap; padding-left: 12px; }
+  table.rates tr.sum td { border-bottom: none; font-weight: 700; padding-top: 10px; }
+  table.rates tr.due td { border-top: 2px solid var(--ink); font-weight: 700; }
+  .clause { white-space: pre-wrap; margin: 0 0 14px; }
+  .signbox { border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 0 0 14px; }
+  .signbox .who { display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .signbox .who strong { font-size: 14px; }
+  .signed { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .sigwrap { position: relative; }
+  .sighint { position: absolute; left: 12px; bottom: 10px; font-size: 13px;
+    color: var(--muted); pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><span class="brand">Waka Campa</span></div></div>
+<div class="wrap"><div id="view" class="card"><p class="muted">Loading…</p></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+/* The rental agreement, signed on our own page.
+ *
+ * WHAT THIS REPLACES. Rental Car Manager generated Part A, emailed it, and
+ * collected one signature on a page we did not own. RCM is gone. The document
+ * below is the same Part A, built from our own booking data, and Part B is
+ * the same terms PDF it always linked to.
+ *
+ * THE TERMS ARE NOT IN THIS FILE. Every clause, the payment details and the
+ * Part B links come from the engine, versioned, so Ops can change a sentence
+ * without a deploy and every signed document records which version was
+ * agreed. A page that hardcoded the terms would quietly print last year's.
+ *
+ * WHY EVERYONE SIGNS HERE RATHER THAN BY THEIR OWN EMAIL. A hire does not
+ * start until every driver has signed. Sending each of them their own link
+ * means a campervan waiting on somebody's inbox, so the hirer names the
+ * drivers and they sign one after another on whatever device is in front of
+ * them.
+ */
+(function () {
+  var READ = 'https://n8n.wakacampa.com/webhook/agreement-view';
+  var SIGN = 'https://n8n.wakacampa.com/webhook/agreement-sign';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var view = $('view');
+  var A = null;          /* the agreement, as the engine gave it */
+  var auth = { bookingNo: '', lastName: '' };
+  var drivers = [];      /* what the hirer has added on this page */
+  var pads = {};         /* signature pads, by signer key */
+
+  var esc = function (s) {
+    return String(s === undefined || s === null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  };
+  var money = function (n) {
+    var v = Number(n) || 0;
+    return v.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  var nowStamp = function () {
+    var d = new Date();
+    var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var h = d.getHours(), ap = h < 12 ? 'AM' : 'PM';
+    var hh = h % 12; if (!hh) hh = 12;
+    return d.getDate() + '-' + M[d.getMonth()] + '-' + d.getFullYear() + ' at '
+      + hh + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + ap;
+  };
+
+  /* ---------------- theme ---------------- */
+  (function theme() {
+    try {
+      var p = localStorage.getItem('wc_theme');
+      if (p) document.documentElement.setAttribute('data-theme', p);
+    } catch (e) { /* a private window is not a reason to fail to load */ }
+  })();
+
+  /* ---------------- step one: who is this ---------------- */
+  function askWho(msg) {
+    view.innerHTML = ''
+      + '<h1>Your rental agreement</h1>'
+      + '<p class="muted">Enter your booking number and the last name on the booking.</p>'
+      + (msg ? '<div class="note bad">' + esc(msg) + '</div>' : '')
+      + '<label for="bk">Booking number</label>'
+      + '<input id="bk" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 9012">'
+      + '<label for="ln">Last name</label>'
+      + '<input id="ln" type="text" autocomplete="family-name" placeholder="e.g. Lucero">'
+      + '<button id="go" class="btn" type="button">Continue</button>';
+    $('bk').value = auth.bookingNo;
+    $('ln').value = auth.lastName;
+    $('go').onclick = load;
+    $('ln').onkeydown = function (e) { if (e.key === 'Enter') load(); };
+  }
+
+  function load() {
+    auth.bookingNo = ($('bk').value || '').trim();
+    auth.lastName = ($('ln').value || '').trim();
+    if (!auth.bookingNo || !auth.lastName) { askWho('Please fill in both fields.'); return; }
+    var btn = $('go'); btn.disabled = true; btn.textContent = 'Finding your booking…';
+
+    fetch(READ, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bookingNo: auth.bookingNo, lastName: auth.lastName })
+    })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          askWho((d && d.error) || 'We could not reach the booking system. Please try again.');
+          return;
+        }
+        A = d.agreement;
+        drivers = (A.known_drivers || []).map(function (x) {
+          return {
+            name: [x.firstName || x.first_name || '', x.lastName || x.last_name || ''].join(' ').trim()
+              || String(x.name || ''),
+            email: String(x.email || ''),
+            licence_number: String(x.licence_number || x.licenceNumber || ''),
+            licence_country: String(x.licence_country || x.licenceCountry || '')
+          };
+        }).filter(function (x) { return x.name; });
+        if (A.signed) { alreadyDone(); return; }
+        showDoc();
+      })
+      .catch(function () { askWho('We could not reach the booking system. Please try again.'); });
+  }
+
+  function alreadyDone() {
+    view.innerHTML = ''
+      + '<h1>Already signed</h1>'
+      + '<div class="note ok">This agreement was signed on ' + esc(niceDate(A.signed.at)) + '.</div>'
+      + (A.signed.pdf_url
+        ? '<p><a class="btn" href="' + esc(A.signed.pdf_url) + '" target="_blank" rel="noopener">'
+          + 'Open your signed agreement</a></p>'
+        : '<p class="muted">Ask our team for a copy.</p>')
+      + '<p class="foot">Booking ' + esc(A.number) + ', ' + esc(A.hirer.name) + '.</p>';
+  }
+
+  function niceDate(iso) {
+    var d = new Date(String(iso || ''));
+    if (isNaN(d.getTime())) return String(iso || '');
+    var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return d.getDate() + ' ' + M[d.getMonth()] + ' ' + d.getFullYear();
+  }
+
+  /* ---------------- the document on screen ---------------- */
+  function ratesRows() {
+    var out = '';
+    (A.money.lines || []).forEach(function (l) {
+      out += '<tr><td>' + esc(l.label) + '</td><td class="amt">$' + money(l.amount) + '</td></tr>';
+    });
+    out += '<tr class="sum"><td>Total</td><td class="amt">$' + money(A.money.total) + '</td></tr>';
+    out += '<tr><td class="muted small">All charges subject to final audit</td>'
+      + '<td class="amt muted small">incl GST of $' + money(A.money.gst_included) + '</td></tr>';
+    out += '<tr class="due"><td>Balance due</td><td class="amt">'
+      + esc(A.money.currency) + ' $' + money(A.money.balance_due) + '</td></tr>';
+    return out;
+  }
+
+  function showDoc() {
+    var t = A.terms;
+    var h = ''
+      + '<div class="doc">'
+      + '<div class="hdr"><div><div class="step">Rental agreement, Part A</div>'
+      + '<div class="no">#' + esc(A.number) + '</div></div>'
+      + '<div class="co">' + esc(A.company.name) + '<br>' + esc(A.company.town) + '<br>'
+      + 'Tel: ' + esc(A.company.phone) + '<br>' + esc(A.company.email) + '</div></div>'
+
+      + '<h2>Hirer</h2>'
+      + '<div class="kv">'
+      + '<div><span>Name</span><b>' + esc(A.hirer.name) + '</b></div>'
+      + '<div><span>Email</span><b>' + esc(A.hirer.email) + '</b></div>'
+      + '<div><span>Phone</span><b>' + esc(A.hirer.phone) + '</b></div>'
+      + '</div>'
+      + '<div class="row">'
+      + '<div><label for="hlic">Licence number</label>'
+      + '<input id="hlic" type="text" value="' + esc(A.hirer.licence_number) + '"></div>'
+      + '<div><label for="hcty">Licence issued in</label>'
+      + '<input id="hcty" type="text" value="' + esc(A.hirer.licence_country) + '"></div>'
+      + '</div>'
+
+      + '<h2>Vehicle</h2>'
+      + '<div class="kv">'
+      + '<div><span>Category</span><b>' + esc(A.vehicle.category) + '</b></div>'
+      + (A.vehicle.rego ? '<div><span>Registration</span><b>' + esc(A.vehicle.rego) + '</b></div>' : '')
+      + (A.vehicle.fleet_no ? '<div><span>Fleet number</span><b>' + esc(A.vehicle.fleet_no) + '</b></div>' : '')
+      + '</div>'
+
+      + '<h2>Rental</h2>'
+      + '<div class="kv">'
+      + '<div><span>Starts</span><b>' + esc(A.rental.start) + '</b></div>'
+      + '<div><span>Pick up at</span><b>' + esc(A.rental.start_place) + '</b></div>'
+      + '<div><span>Ends</span><b>' + esc(A.rental.end) + '</b></div>'
+      + '<div><span>Drop off at</span><b>' + esc(A.rental.end_place) + '</b></div>'
+      + '</div>'
+
+      + '<h2>Rates and fees</h2>'
+      + '<table class="rates">' + ratesRows() + '</table>'
+      + (A.money.lines_estimated
+        ? '<div class="note warn">This booking was taken before our system kept the charges '
+          + 'line by line, so the total is shown as one amount. Ask us if you want it broken down.</div>'
+        : '')
+
+      + '<h2>Agreement</h2>'
+      + '<p class="small muted">' + esc(t.intro) + '</p>'
+      + '<p class="small">Part B, the full terms and conditions, forms part of this agreement: '
+      + '<a href="' + esc(t.partb_en) + '" target="_blank" rel="noopener">read Part B</a>'
+      + (t.partb_fr ? ' &middot; <a href="' + esc(t.partb_fr) + '" target="_blank" rel="noopener">'
+        + 'version fran&ccedil;aise</a>' : '')
+      + ' <span class="muted">(version ' + esc(t.version) + ')</span></p>'
+      + '<div class="clause small">' + esc(t.clauses) + '</div>'
+      + '<div class="clause small">' + esc(t.payment_methods) + '</div>'
+
+      + '<h2>Drivers</h2>'
+      + '<p class="small muted">' + esc(t.driver_line) + '</p>'
+      + '<div id="drivers"></div>'
+      + '<button id="adddriver" class="btn ghost" type="button">Add a driver</button>'
+
+      + '<h2>Signatures</h2>'
+      + '<p class="small">' + esc(t.consent_line) + '</p>'
+      + '<div id="sigs"></div>'
+
+      + (A.card
+        ? '<h2>Card authorisation</h2>'
+          + '<p class="small">' + esc(t.card_auth) + '</p>'
+          + '<div class="kv"><div><span>Card</span><b>'
+          + esc(A.card.brand || 'Card') + ' ending ' + esc(A.card.last4) + '</b></div></div>'
+          + '<div id="cardsig"></div>'
+        : '')
+
+      + '<div id="err"></div>'
+      + '<button id="sign" class="btn" type="button">Sign and send</button>'
+      + '<p class="foot">Signing records your name, the time and the address you signed from.</p>'
+      + '</div>';
+    view.innerHTML = h;
+
+    paintDrivers();
+    paintSigs();
+    $('adddriver').onclick = function () {
+      drivers.push({ name: '', email: '', licence_number: '', licence_country: '' });
+      paintDrivers(); paintSigs();
+    };
+    $('sign').onclick = submit;
+  }
+
+  function paintDrivers() {
+    var box = $('drivers');
+    if (!drivers.length) {
+      box.innerHTML = '<p class="small muted">No additional drivers. '
+        + 'Only the hirer may drive the campervan.</p>';
+      return;
+    }
+    box.innerHTML = drivers.map(function (d, i) {
+      return '<div class="driver">'
+        + '<div class="head"><strong>Driver ' + (i + 1) + '</strong>'
+        + '<button class="btn ghost" type="button" data-drop="' + i + '">Remove</button></div>'
+        + '<div class="row">'
+        + '<div><label>Full name</label><input type="text" data-d="' + i + '" data-f="name" value="'
+        + esc(d.name) + '"></div>'
+        + '<div><label>Email</label><input type="text" data-d="' + i + '" data-f="email" value="'
+        + esc(d.email) + '"></div>'
+        + '</div><div class="row">'
+        + '<div><label>Licence number</label><input type="text" data-d="' + i
+        + '" data-f="licence_number" value="' + esc(d.licence_number) + '"></div>'
+        + '<div><label>Licence issued in</label><input type="text" data-d="' + i
+        + '" data-f="licence_country" value="' + esc(d.licence_country) + '"></div>'
+        + '</div></div>';
+    }).join('');
+
+    box.oninput = function (e) {
+      var el = e.target;
+      if (!el || el.getAttribute('data-d') === null) return;
+      drivers[Number(el.getAttribute('data-d'))][el.getAttribute('data-f')] = el.value;
+      if (el.getAttribute('data-f') === 'name') paintSigs();
+    };
+    box.onclick = function (e) {
+      var el = e.target;
+      if (!el || el.getAttribute('data-drop') === null) return;
+      drivers.splice(Number(el.getAttribute('data-drop')), 1);
+      paintDrivers(); paintSigs();
+    };
+  }
+
+  /* Each signer gets their own pad, and a pad that has already been signed is
+     left alone when the list is repainted: a driver who signs, and then has a
+     name corrected, should not silently lose their signature. */
+  function paintSigs() {
+    var people = [{ key: 'hirer', role: 'hirer', name: A.hirer.name }];
+    drivers.forEach(function (d, i) {
+      people.push({ key: 'driver' + i, role: 'driver', name: d.name || ('Driver ' + (i + 1)) });
+    });
+
+    var box = $('sigs');
+    var keep = {};
+    people.forEach(function (p) { if (pads[p.key] && pads[p.key].signed) keep[p.key] = pads[p.key]; });
+
+    box.innerHTML = people.map(function (p) {
+      return '<div class="signbox"><div class="who"><strong>' + esc(p.name) + '</strong>'
+        + '<button class="btn ghost" type="button" data-clear="' + p.key + '">Clear</button></div>'
+        + '<div class="sigwrap"><canvas class="sig" id="sig_' + p.key + '"></canvas>'
+        + '<span class="sighint" id="hint_' + p.key + '">Sign here</span></div>'
+        + '<div class="signed" id="when_' + p.key + '"></div></div>';
+    }).join('');
+
+    people.forEach(function (p) { pads[p.key] = makePad(p.key, keep[p.key]); });
+
+    box.onclick = function (e) {
+      var k = e.target && e.target.getAttribute('data-clear');
+      if (k && pads[k]) pads[k].clear();
+    };
+  }
+
+  /* A signature pad. Plain canvas with pointer events, because a stylus, a
+     finger and a mouse all have to work and the counter has all three. */
+  function makePad(key, previous) {
+    var cv = $('sig_' + key);
+    var hint = $('hint_' + key);
+    var when = $('when_' + key);
+    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = cv.clientWidth * ratio;
+    cv.height = cv.clientHeight * ratio;
+    var ctx = cv.getContext('2d');
+    ctx.scale(ratio, ratio);
+    ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = getComputedStyle(document.body).color;
+
+    var pad = {
+      signed: false, at: '', data: '',
+      clear: function () {
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        pad.signed = false; pad.at = ''; pad.data = '';
+        hint.hidden = false; when.textContent = '';
+      }
+    };
+
+    if (previous && previous.data) {
+      var img = new Image();
+      img.onload = function () { ctx.drawImage(img, 0, 0, cv.clientWidth, cv.clientHeight); };
+      img.src = previous.data;
+      pad.signed = true; pad.at = previous.at; pad.data = previous.data;
+      hint.hidden = true;
+      when.textContent = 'Signed ' + previous.at;
+    }
+
+    var drawing = false, last = null;
+    var at = function (e) {
+      var r = cv.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    cv.addEventListener('pointerdown', function (e) {
+      drawing = true; last = at(e); cv.setPointerCapture(e.pointerId);
+      hint.hidden = true;
+      e.preventDefault();
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!drawing) return;
+      var p = at(e);
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      last = p;
+      e.preventDefault();
+    });
+    var end = function () {
+      if (!drawing) return;
+      drawing = false;
+      pad.signed = true;
+      pad.at = nowStamp();
+      try { pad.data = cv.toDataURL('image/png'); } catch (e) { pad.data = ''; }
+      when.textContent = 'Signed ' + pad.at;
+    };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointerleave', end);
+    cv.addEventListener('pointercancel', end);
+    return pad;
+  }
+
+  /* ---------------- the PDF ---------------- */
+  function buildPdf(signers) {
+    var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
+    var W = doc.internal.pageSize.getWidth();
+    var H = doc.internal.pageSize.getHeight();
+    var M = 42, y = M, right = W - M;
+
+    /* jsPDF's built-in fonts cannot draw a macron, and rather than warn you
+       it drops the letter: Māngere came out as "Mngere" on a contract. Until
+       a font that carries them is embedded, the accent is removed and the
+       letter kept, so a Waka Campa address reads Mangere rather than losing a
+       character. The page on screen is unaffected. */
+    var plain = function (s) {
+      var v = String(s === undefined || s === null ? '' : s);
+      try { return v.normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+      catch (e) { return v; }
+    };
+
+    var need = function (h) {
+      if (y + h <= H - M) return;
+      doc.addPage(); y = M;
+    };
+    var text = function (s, size, style, x, maxW) {
+      doc.setFont('helvetica', style || 'normal'); doc.setFontSize(size || 10);
+      var lines = doc.splitTextToSize(plain(s), maxW || (right - M));
+      lines.forEach(function (ln) {
+        need(size ? size + 4 : 14);
+        doc.text(ln, x === undefined ? M : x, y);
+        y += (size || 10) + 3.5;
+      });
+    };
+    var gap = function (n) { y += (n || 8); };
+    var rule = function () { need(10); doc.setDrawColor(190); doc.line(M, y, right, y); y += 10; };
+    var heading = function (s) {
+      gap(6); need(22);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+      doc.text(plain(s).toUpperCase(), M, y); y += 5;
+      doc.setDrawColor(150); doc.line(M, y, right, y); y += 12;
+    };
+    var pair = function (k, v) {
+      need(15);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      doc.setTextColor(110); doc.text(plain(k), M, y);
+      doc.setTextColor(20);
+      var lines = doc.splitTextToSize(plain(v), right - M - 120);
+      doc.text(lines[0] || '', M + 120, y); y += 14;
+      for (var i = 1; i < lines.length; i++) { need(14); doc.text(lines[i], M + 120, y); y += 14; }
+    };
+    var row = function (label, amount, bold) {
+      need(16);
+      doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(10);
+      doc.setTextColor(20);
+      var lines = doc.splitTextToSize(plain(label), right - M - 110);
+      doc.text(lines[0] || '', M, y);
+      doc.text(plain(amount), right, y, { align: 'right' });
+      y += 14;
+      for (var i = 1; i < lines.length; i++) { need(14); doc.text(lines[i], M, y); y += 14; }
+    };
+
+    /* header */
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+    doc.setTextColor(20);
+    doc.text(plain(A.company.name), right, y, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(110);
+    doc.text(plain(A.company.town), right, y + 12, { align: 'right' });
+    doc.text(plain('Tel: ' + A.company.phone), right, y + 24, { align: 'right' });
+    doc.text(plain(A.company.email), right, y + 36, { align: 'right' });
+    doc.setTextColor(20);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+    doc.text(plain('Rental Agreement #: ' + A.number), M, y + 10);
+    y += 52;
+    rule();
+
+    heading('Hirer');
+    pair('Name', A.hirer.name);
+    pair('Licence No.', signers[0].licence_number || '');
+    pair('Issued In', signers[0].licence_country || '');
+    pair('Phone', A.hirer.phone);
+    pair('Email', A.hirer.email);
+
+    heading('Vehicle details');
+    pair('Category', A.vehicle.category);
+    if (A.vehicle.rego) pair('Registration', A.vehicle.rego);
+    if (A.vehicle.fleet_no) pair('Fleet number', A.vehicle.fleet_no);
+
+    heading('Rental details');
+    pair('Start Date / Time', A.rental.start);
+    pair('Pickup Location', A.rental.start_place);
+    pair('Return Date / Time', A.rental.end);
+    pair('Return Location', A.rental.end_place);
+
+    heading('Rates and fees');
+    (A.money.lines || []).forEach(function (l) { row(l.label, '$' + money(l.amount)); });
+    rule();
+    row('Total', '$' + money(A.money.total), true);
+    doc.setFontSize(9); doc.setTextColor(110);
+    need(14);
+    doc.text('All charges subject to final audit', M, y);
+    doc.text('(incl GST of $' + money(A.money.gst_included) + ')', right, y, { align: 'right' });
+    y += 16; doc.setTextColor(20);
+    row('Balance Due', A.money.currency + ' $' + money(A.money.balance_due), true);
+    gap(6);
+
+    heading('Agreement');
+    text(A.terms.intro, 10, 'bold');
+    gap(2);
+    text('Part B (Terms and Conditions), version ' + A.terms.version
+      + ', forms part of this agreement and is available at ' + A.terms.partb_en, 9);
+    gap(4);
+    String(A.terms.clauses || '').split(/\n\s*\n/).forEach(function (p) {
+      text(p.replace(/\n/g, ' '), 9.5); gap(5);
+    });
+
+    heading('Payment');
+    String(A.terms.payment_methods || '').split('\n').forEach(function (p) {
+      if (!p.trim()) { gap(4); return; }
+      text(p, 9.5);
+    });
+
+    heading('Authorised drivers');
+    text(A.terms.driver_line, 9.5);
+    gap(4);
+    var others = signers.filter(function (s) { return s.role === 'driver'; });
+    if (!others.length) {
+      text('No additional drivers.', 9.5);
+    } else {
+      others.forEach(function (d) {
+        text(d.name + (d.licence_number ? ', licence ' + d.licence_number : '')
+          + (d.licence_country ? ', issued in ' + d.licence_country : ''), 9.5);
+      });
+    }
+
+    heading('Signatures');
+    text(A.terms.consent_line, 9.5);
+    gap(6);
+    signers.forEach(function (s) {
+      need(96);
+      if (s.image) {
+        try { doc.addImage(s.image, 'PNG', M, y, 170, 56); } catch (e) { /* drawn below anyway */ }
+      }
+      y += 60;
+      doc.setDrawColor(150); doc.line(M, y, M + 230, y); y += 12;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110);
+      doc.text(plain('Signed by ' + s.name + ' (' + s.role + ') on ' + s.at), M, y);
+      doc.setTextColor(20);
+      y += 18;
+    });
+
+    if (A.card) {
+      heading('Card authorisation');
+      text(A.terms.card_auth, 9.5);
+      gap(4);
+      pair('Card', (A.card.brand || 'Card') + ' ending ' + A.card.last4);
+      pair('Card holder', A.hirer.name);
+      var h0 = signers[0];
+      need(96);
+      if (h0.cardImage || h0.image) {
+        try { doc.addImage(h0.cardImage || h0.image, 'PNG', M, y, 170, 56); } catch (e) {}
+      }
+      y += 60;
+      doc.setDrawColor(150); doc.line(M, y, M + 230, y); y += 12;
+      doc.setFontSize(9); doc.setTextColor(110);
+      doc.text(plain('Signed by ' + h0.name + ' on ' + h0.at), M, y);
+      doc.setTextColor(20);
+    }
+
+    /* A page number on every page, because a signed contract that loses a
+       sheet should say so. */
+    var pages = doc.internal.getNumberOfPages();
+    for (var i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(140);
+      doc.text('Waka Campa rental agreement ' + A.number + ', Part A, terms version '
+        + A.terms.version + '  -  page ' + i + ' of ' + pages, M, H - 24);
+    }
+    return doc;
+  }
+
+  /* ---------------- sending ---------------- */
+  function fail(msg) {
+    $('err').innerHTML = '<div class="note bad">' + esc(msg) + '</div>';
+    $('err').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var b = $('sign'); b.disabled = false; b.textContent = 'Sign and send';
+  }
+
+  function submit() {
+    $('err').innerHTML = '';
+    var btn = $('sign'); btn.disabled = true; btn.textContent = 'Signing…';
+
+    var hlic = ($('hlic').value || '').trim();
+    var hcty = ($('hcty').value || '').trim();
+    if (!hlic) { fail('Please enter your licence number.'); return; }
+
+    for (var i = 0; i < drivers.length; i++) {
+      if (!drivers[i].name.trim()) { fail('Driver ' + (i + 1) + ' needs a full name.'); return; }
+      if (!drivers[i].licence_number.trim()) {
+        fail(drivers[i].name + ' needs a licence number.'); return;
+      }
+    }
+
+    var signers = [];
+    if (!pads.hirer || !pads.hirer.signed) { fail('The hirer has to sign.'); return; }
+    signers.push({
+      role: 'hirer', name: A.hirer.name, email: A.hirer.email,
+      licence_number: hlic, licence_country: hcty,
+      at: pads.hirer.at, image: pads.hirer.data
+    });
+    for (var j = 0; j < drivers.length; j++) {
+      var p = pads['driver' + j];
+      if (!p || !p.signed) { fail(drivers[j].name + ' has not signed yet.'); return; }
+      signers.push({
+        role: 'driver', name: drivers[j].name.trim(), email: drivers[j].email.trim(),
+        licence_number: drivers[j].licence_number.trim(),
+        licence_country: drivers[j].licence_country.trim(),
+        at: p.at, image: p.data
+      });
+    }
+
+    var doc;
+    try { doc = buildPdf(signers); }
+    catch (e) { fail('We could not build the document. Please tell our team. (' + e.message + ')'); return; }
+
+    var blob = doc.output('blob');
+    var body = new FormData();
+    body.append('bookingNo', auth.bookingNo);
+    body.append('lastName', auth.lastName);
+    body.append('termsVersion', String(A.terms.version));
+    body.append('signers', JSON.stringify(signers.map(function (s) {
+      /* The images stay in the PDF. Sending them twice would double the
+         upload for nothing. */
+      return {
+        role: s.role, name: s.name, email: s.email,
+        licence_number: s.licence_number, licence_country: s.licence_country
+      };
+    })));
+    body.append('file', blob, 'agreement.pdf');
+
+    fetch(SIGN, { method: 'POST', body: body })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          /* The signature is not lost: the document is still in the browser,
+             so offer it rather than making them sign again. */
+          offerDownload(doc, (d && d.error)
+            || 'We could not store the signed agreement. Please download your copy and tell our team.');
+          return;
+        }
+        done(d, doc);
+      })
+      .catch(function () {
+        offerDownload(doc, 'We could not reach us just now. Please download your copy and send it to '
+          + A.company.email + '.');
+      });
+  }
+
+  function offerDownload(doc, msg) {
+    view.innerHTML = '<h1>Signed, but not filed</h1>'
+      + '<div class="note bad">' + esc(msg) + '</div>'
+      + '<button id="dl" class="btn" type="button">Download your signed agreement</button>';
+    $('dl').onclick = function () { doc.save('Rental-Agreement-' + A.number + '.pdf'); };
+  }
+
+  function done(d, doc) {
+    view.innerHTML = '<h1>Signed</h1>'
+      + '<div class="note ok">' + esc(d.message || 'Your agreement is signed.') + '</div>'
+      + '<p>Booking <strong>' + esc(A.number) + '</strong>, signed by ' + esc(d.signers)
+      + (Number(d.signers) === 1 ? ' person' : ' people') + ' on ' + esc(niceDate(d.signed_at)) + '.</p>'
+      + (d.pdf_url
+        ? '<p><a class="btn" href="' + esc(d.pdf_url) + '" target="_blank" rel="noopener">'
+          + 'Open your signed agreement</a></p>'
+        : '')
+      + '<button id="dl" class="btn ghost" type="button">Download a copy</button>'
+      + '<p class="foot">There is nothing else to do before you travel. '
+      + 'Bring your licence to the pick up.</p>';
+    $('dl').onclick = function () { doc.save('Rental-Agreement-' + A.number + '.pdf'); };
+  }
+
+  /* A booking number in the link saves typing it at a counter. The last name
+     is never carried in a URL: it is the only thing standing between a link
+     and somebody else's contract. */
+  var q = new URLSearchParams(location.search);
+  auth.bookingNo = (q.get('b') || '').trim();
+  askWho('');
+})();
+</script>
+</body>
+</html>
