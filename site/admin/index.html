@@ -331,6 +331,7 @@ body.sheet-wide #sheetView .head p { display:none; }
       <button type="button" data-tab="sheet" class="active">Availability</button>
       <button type="button" data-tab="res">Reservations</button>
       <button type="button" data-tab="quotes">Quotes</button>
+      <button type="button" data-tab="tasks">Tasks</button>
       <button type="button" data-tab="closed">Finished</button>
       <button type="button" data-tab="fleet">Out of service</button>
       <button type="button" data-tab="rates">Rates</button>
@@ -460,6 +461,39 @@ body.sheet-wide #sheetView .head p { display:none; }
     </div>
 
     <div class="card" id="resDetail" hidden></div>
+  </section>
+
+  <!-- Tasks: everything the engine needs a person for -->
+  <section id="tasksView" hidden>
+    <div class="card">
+      <div class="head">
+        <div>
+          <h2>Tasks</h2>
+          <p class="muted small" style="margin:0">Raised by the engine when something needs a person, and closed by the engine when the reason goes away. If it is on this list it still needs doing.</p>
+        </div>
+        <div class="stat">
+          <div><div class="k">Open</div><div class="v" id="tsOpen">—</div></div>
+          <div><div class="k">Overdue</div><div class="v" id="tsOver">—</div></div>
+        </div>
+      </div>
+      <div id="tsErr" class="alert bad" hidden></div>
+
+      <div class="settabs" id="tsTabs" style="margin-bottom:14px">
+        <button type="button" data-ts="open" class="active">To do</button>
+        <button type="button" data-ts="done">Done</button>
+        <button type="button" data-ts="all">All</button>
+      </div>
+
+      <div id="tsKinds" class="muted small" style="margin-bottom:12px"></div>
+
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>What</th><th>Booking</th><th>Raised by</th><th>Due</th><th></th></tr></thead>
+          <tbody id="tsBody"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="tsEmpty" hidden style="margin-top:12px">Nothing to do.</p>
+    </div>
   </section>
 
   <!-- Quotes: what we have offered, and offering a new one -->
@@ -1025,7 +1059,7 @@ body.sheet-wide #sheetView .head p { display:none; }
     $('nav').hidden = !on;
     $('signout').hidden = !on;
     if (!on) {
-      ['sheetView', 'resView', 'quotesView', 'fleetView', 'ratesView', 'settingsView']
+      ['sheetView', 'resView', 'quotesView', 'tasksView', 'fleetView', 'ratesView', 'settingsView']
         .forEach(function (v) { $(v).hidden = true; });
     }
   }
@@ -1068,12 +1102,14 @@ body.sheet-wide #sheetView .head p { display:none; }
     $('sheetView').hidden = name !== 'sheet';
     $('resView').hidden = name !== 'res' && name !== 'closed';
     $('quotesView').hidden = name !== 'quotes';
+    $('tasksView').hidden = name !== 'tasks';
     $('fleetView').hidden = name !== 'fleet';
     $('ratesView').hidden = name !== 'rates';
     $('settingsView').hidden = name !== 'settings';
     if (name === 'sheet') loadSheet();
     if (name === 'res' || name === 'closed') openResGroup(name);
     if (name === 'quotes') loadQuotes(qtFilter);
+    if (name === 'tasks') loadTasks(tsFilter);
     if (name === 'fleet') loadBlocks();
     if (name === 'rates') loadRates();
     if (name === 'settings') loadSettings();
@@ -1695,6 +1731,104 @@ body.sheet-wide #sheetView .head p { display:none; }
 
 
 
+
+  /* ---------------- the task list ----------------
+     The engine's own tasks, not GoHighLevel's. A task is keyed so the same
+     problem cannot appear twice, and closes itself when its reason goes
+     away, which is what keeps this list short enough to read every morning
+     rather than scroll past. */
+  var tsFilter = 'open';
+  var tsRows = [];
+
+  [].forEach.call(document.querySelectorAll('#tsTabs button'), function (b) {
+    b.addEventListener('click', function () { loadTasks(b.getAttribute('data-ts')); });
+  });
+
+  function taskRows(rows, onDone) {
+    return rows.map(function (t, i) {
+      var due = String(t.dueAt || '').slice(0, 10);
+      return '<tr' + (t.overdue && !t.done ? ' class="late"' : '') + '>' +
+        '<td><strong>' + esc(t.title) + '</strong>' +
+          (t.body ? '<br><span class="muted small">' + esc(t.body.split('\n')[0]).slice(0, 150) + '</span>' : '') +
+          (t.link ? '<br><a class="small" href="' + esc(t.link) + '" target="_blank" rel="noopener">open the file</a>' : '') +
+        '</td>' +
+        '<td>' + esc(t.bookingNo || t.bookingRef || '—') +
+          (t.hirer ? '<br><span class="muted small">' + esc(t.hirer) + '</span>' : '') + '</td>' +
+        '<td><span class="pill">' + esc(t.kind) + '</span></td>' +
+        '<td style="white-space:nowrap">' + esc(due || '—') +
+          (t.overdue && !t.done ? '<br><span class="muted small">overdue</span>' : '') +
+          (t.done ? '<br><span class="muted small">' + esc(t.doneWhy || 'done') + '</span>' : '') + '</td>' +
+        '<td style="width:1%"><button class="btn ' + (t.done ? 'ghost ' : '') + 'small" type="button" ' +
+          'data-ts-key="' + esc(t.key) + '" data-ts-do="' + (t.done ? 'reopen' : 'done') + '">' +
+          (t.done ? 'Reopen' : 'Done') + '</button></td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function wireTaskButtons(root, after) {
+    [].forEach.call(root.querySelectorAll('[data-ts-key]'), function (btn) {
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        call('admin-tasks', {
+          token: token,
+          action: btn.getAttribute('data-ts-do'),
+          key: btn.getAttribute('data-ts-key'),
+          who: 'portal'
+        }).then(function (d) {
+          btn.disabled = false;
+          if (!d || d.ok !== true) { toast((d && d.error) || 'That did not go through.'); return; }
+          toast(d.message || 'Done.');
+          after();
+        }).catch(function (e) { btn.disabled = false; toast(e.message); });
+      });
+    });
+  }
+
+  function loadTasks(filter) {
+    tsFilter = filter || 'open';
+    showErr('tsErr', '');
+    [].forEach.call(document.querySelectorAll('#tsTabs button'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-ts') === tsFilter);
+    });
+    $('tsOpen').textContent = '…';
+    $('tsOver').textContent = '…';
+    $('tsBody').innerHTML = '<tr><td colspan="5" class="muted">Loading…</td></tr>';
+    $('tsEmpty').hidden = true;
+
+    call('admin-tasks', { token: token, action: 'list', filter: tsFilter })
+      .then(function (d) {
+        if (!d || d.ok !== true) {
+          $('tsBody').innerHTML = ''; $('tsOpen').textContent = '—'; $('tsOver').textContent = '—';
+          showErr('tsErr', (d && d.error) || 'Could not load the tasks.');
+          return;
+        }
+        tsRows = d.tasks || [];
+        $('tsOpen').textContent = String(d.open);
+        $('tsOver').textContent = String(d.overdue);
+        var kinds = Object.keys(d.byKind || {});
+        $('tsKinds').innerHTML = kinds.length
+          ? kinds.sort().map(function (k) {
+              return '<span class="pill" style="margin-right:6px">' + esc(k) + ' ' + d.byKind[k] + '</span>';
+            }).join('')
+          : '';
+        if (!tsRows.length) {
+          $('tsBody').innerHTML = '';
+          $('tsEmpty').hidden = false;
+          $('tsEmpty').textContent = tsFilter === 'open'
+            ? 'Nothing to do. Anything the engine needs a person for turns up here by itself.'
+            : 'Nothing here.';
+          return;
+        }
+        $('tsEmpty').hidden = true;
+        $('tsBody').innerHTML = taskRows(tsRows);
+        wireTaskButtons($('tsBody'), function () { loadTasks(tsFilter); });
+      })
+      .catch(function (err) {
+        $('tsBody').innerHTML = ''; $('tsOpen').textContent = '—'; $('tsOver').textContent = '—';
+        showErr('tsErr', err.message);
+      });
+  }
+
   /* ---------------- recording a payment ----------------
      This used to live on a Bookings screen of its own, which meant money was
      recorded somewhere other than where the booking was read. It belongs on
@@ -1880,121 +2014,34 @@ body.sheet-wide #sheetView .head p { display:none; }
   }
 
   /* ---------------- tasks on a booking ----------------
-     GoHighLevel keeps tasks against the contact and offers no way to search
-     them across a location, so there is no global task inbox to build. What
-     there is, and what is actually wanted, is the tasks on the booking
-     somebody already has open. */
+     The same list as the Tasks tab, narrowed to this booking. */
   function renderTasks(b) {
     var box = document.getElementById('resTasks');
     if (!box) return;
-    if (!b.contactId) {
-      box.innerHTML = '<h3 style="margin:18px 0 6px">Tasks</h3>' +
-        '<p class="muted small">This booking has no contact attached, so it cannot carry tasks.</p>';
-      return;
-    }
     box.innerHTML = '<h3 style="margin:18px 0 6px">Tasks</h3>' +
-      '<p class="muted small" id="resTasksState">Loading…</p>' +
-      '<div id="resTaskList"></div>' +
-      '<details class="addbox"><summary>Add a task</summary>' +
-        '<div class="addgrid" style="align-items:flex-end">' +
-          '<div style="flex:2"><label class="fld" for="tkTitle">What needs doing</label>' +
-            '<input type="text" id="tkTitle" maxlength="160"></div>' +
-          '<div><label class="fld" for="tkDue">Due</label>' +
-            '<input type="date" id="tkDue"></div>' +
-          '<div><button class="btn" type="button" id="tkAdd">Add</button></div>' +
-        '</div>' +
-        '<div><label class="fld" for="tkNote">Anything else</label>' +
-          '<input type="text" id="tkNote" maxlength="300"></div>' +
-      '</details>' +
-      '<div id="tkErr" class="alert bad" hidden></div>';
-
-    var errBox = document.getElementById('tkErr');
-    function say(t) { errBox.textContent = t || ''; errBox.hidden = !t; }
-
-    function paint(d) {
-      var state = document.getElementById('resTasksState');
-      var list = document.getElementById('resTaskList');
-      /* The panel can be closed, or another booking opened, while this
-         request is still in the air. Writing into a panel that is no longer
-         there throws, and the throw lands nowhere useful. */
-      if (!state || !list) return;
-      if (!d.tasks.length) {
-        state.textContent = 'Nothing on this booking.';
-        list.innerHTML = '';
-        return;
-      }
-      state.textContent = d.open + ' open of ' + d.count + '.';
-      list.innerHTML = '<div class="table-wrap"><table class="list"><tbody>' +
-        d.tasks.map(function (t) {
-          return '<tr>' +
-            '<td style="width:1%"><span class="pill ' + (t.completed ? 'ok' : 'bad') + '">' +
-              (t.completed ? 'done' : 'open') + '</span></td>' +
-            '<td><strong>' + esc(t.title) + '</strong>' +
-              (t.note ? '<br><span class="muted small">' + esc(t.note) + '</span>' : '') + '</td>' +
-            '<td style="white-space:nowrap">' + esc(String(t.dueDate || '').slice(0, 10) || '—') + '</td>' +
-            '<td style="width:1%"><button class="btn ghost small" type="button" ' +
-              'data-tk="' + esc(t.id) + '" data-tk-do="' + (t.completed ? 'reopen' : 'complete') + '">' +
-              (t.completed ? 'Reopen' : 'Done') + '</button></td>' +
-            '</tr>';
-        }).join('') + '</tbody></table></div>';
-
-      [].forEach.call(list.querySelectorAll('[data-tk]'), function (btn) {
-        btn.addEventListener('click', function () {
-          btn.disabled = true;
-          send({ action: btn.getAttribute('data-tk-do'), taskId: btn.getAttribute('data-tk') },
-            function () { btn.disabled = false; });
-        });
-      });
-    }
+      '<p class="muted small" id="btState">Loading\u2026</p><div id="btList"></div>';
 
     function load() {
-      call('admin-booking-tasks', { token: token, contactId: b.contactId, action: 'list' })
-        .then(function (d) {
-          var state = document.getElementById('resTasksState');
-          if (!state) return;
-          if (!d || d.ok !== true) {
-            state.textContent = (d && d.error) || 'Could not load the tasks.';
-            return;
-          }
-          paint(d);
-        })
-        .catch(function (err) {
-          var state = document.getElementById('resTasksState');
-          if (state) state.textContent = err.message;
-        });
-    }
-
-    function send(extra, done) {
-      if (!document.getElementById('tkErr')) return;
-      say('');
-      var payload = { token: token, contactId: b.contactId };
-      for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
-      call('admin-booking-tasks', payload)
-        .then(function (d) {
-          if (done) done();
-          if (!d || d.ok !== true) { say((d && d.error) || 'That did not go through.'); return; }
-          toast(d.message || 'Done.');
-          load();
-        })
-        .catch(function (err) { if (done) done(); say(err.message); });
-    }
-
-    document.getElementById('tkAdd').addEventListener('click', function () {
-      var title = (document.getElementById('tkTitle').value || '').trim();
-      if (title.length < 3) { say('Give the task a title so somebody knows what it is.'); return; }
-      var btn = document.getElementById('tkAdd');
-      btn.disabled = true;
-      send({
-        action: 'add',
-        title: title,
-        note: (document.getElementById('tkNote').value || '').trim(),
-        dueDate: document.getElementById('tkDue').value || ''
-      }, function () {
-        btn.disabled = false;
-        document.getElementById('tkTitle').value = '';
-        document.getElementById('tkNote').value = '';
+      call('admin-tasks', {
+        token: token, action: 'list', filter: 'all',
+        bookingNo: b.bookingNo || b.ref,
+        opportunityId: b.opportunityId
+      }).then(function (d) {
+        var state = document.getElementById('btState');
+        var list = document.getElementById('btList');
+        if (!state || !list) return;
+        if (!d || d.ok !== true) { state.textContent = (d && d.error) || 'Could not load them.'; return; }
+        var rows = d.tasks || [];
+        if (!rows.length) { state.textContent = 'Nothing outstanding.'; list.innerHTML = ''; return; }
+        state.textContent = d.open + ' open of ' + rows.length + '.';
+        list.innerHTML = '<div class="table-wrap"><table class="list"><tbody>' +
+          taskRows(rows) + '</tbody></table></div>';
+        wireTaskButtons(list, load);
+      }).catch(function (e) {
+        var state = document.getElementById('btState');
+        if (state) state.textContent = e.message;
       });
-    });
+    }
 
     load();
   }
