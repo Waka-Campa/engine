@@ -91,13 +91,13 @@
       + hh + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + ap;
   };
 
-  /* ---------------- theme ---------------- */
-  (function theme() {
-    try {
-      var p = localStorage.getItem('wc_theme');
-      if (p) document.documentElement.setAttribute('data-theme', p);
-    } catch (e) { /* a private window is not a reason to fail to load */ }
-  })();
+  /* ---------------- always light ----------------
+     Every other page follows the device. This one does not, deliberately: it
+     is a contract, it is filed and printed as black on white, and what a
+     person signs should look like what ends up in the file. It also removes a
+     whole class of bug where ink that was visible on screen was invisible in
+     the PDF. */
+  document.documentElement.setAttribute('data-theme', 'light');
 
   /* ---------------- step one: who is this ---------------- */
   function askWho(msg) {
@@ -346,7 +346,11 @@
     var ctx = cv.getContext('2d');
     ctx.scale(ratio, ratio);
     ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = getComputedStyle(document.body).color;
+    /* Always black, never the theme's ink. Taking the body colour meant a
+       signature drawn in dark mode was near white, and the PDF it is stamped
+       into is white: booking 9001 was signed and the document came out with no
+       visible signature at all. A signature has one colour. */
+    ctx.strokeStyle = '#000000';
 
     var pad = {
       signed: false, at: '', data: '',
@@ -549,8 +553,10 @@
         try { doc.addImage(s.image, 'PNG', M, y, 170, 56); } catch (e) { /* drawn below anyway */ }
       }
       y += 60;
-      doc.setDrawColor(150); doc.line(M, y, M + 230, y); y += 12;
-      doc.setFont(FONT, 'normal'); doc.setFontSize(9); doc.setTextColor(110);
+      doc.setDrawColor(60); doc.line(M, y, M + 230, y); y += 12;
+      /* Who signed and when is part of the signature, not a caption, so it
+         prints in the same black as the rest of the agreement. */
+      doc.setFont(FONT, 'normal'); doc.setFontSize(9); doc.setTextColor(0);
       doc.text(plain('Signed by ' + s.name + ' (' + s.role + ') on ' + s.at), M, y);
       doc.setTextColor(20);
       y += 18;
@@ -568,8 +574,8 @@
         try { doc.addImage(h0.cardImage || h0.image, 'PNG', M, y, 170, 56); } catch (e) {}
       }
       y += 60;
-      doc.setDrawColor(150); doc.line(M, y, M + 230, y); y += 12;
-      doc.setFontSize(9); doc.setTextColor(110);
+      doc.setDrawColor(60); doc.line(M, y, M + 230, y); y += 12;
+      doc.setFontSize(9); doc.setTextColor(0);
       doc.text(plain('Signed by ' + h0.name + ' on ' + h0.at), M, y);
       doc.setTextColor(20);
     }
