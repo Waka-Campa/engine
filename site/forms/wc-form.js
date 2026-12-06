@@ -82,6 +82,14 @@
 
   Form.prototype.boot = function () {
     var self = this;
+    /* A form opened by a link rather than by a booking number. The token is
+       part of the remembered key so that two people on one device, which is
+       exactly what a couple sharing a phone at a depot is, do not resume into
+       each other's form. */
+    if (this.cfg.openUrl) {
+      this.token = qs('d');
+      this.key = this.key + '_' + this.token.slice(0, 8);
+    }
     var saved = recall(this.key);
     if (saved && saved.booking && saved.at
         && (Date.now() - Number(saved.at)) < REMEMBER_MINUTES * 60 * 1000) {
@@ -93,7 +101,45 @@
       return;
     }
     forget(this.key);
+    if (this.cfg.openUrl) { this.openByToken(); return; }
     this.showStart('');
+  };
+
+  /* A link stands in for the booking number and the last name.
+     WHY THERE IS NO FORM TO FILL IN FIRST. An additional driver was named by
+     somebody else: they have not seen the booking number, and their surname
+     is usually not the one on the booking, so the two questions every other
+     form asks would lock them out of the form they are trying to fill in. */
+  Form.prototype.openByToken = function () {
+    var self = this;
+    function dead(title, text) {
+      self.view.innerHTML = '<h1>' + esc(title) + '</h1>' +
+        '<p class="muted">' + esc(text) + '</p>' + footer();
+    }
+    if (!/^[0-9a-f]{32}$/.test(this.token || '')) {
+      dead('That link is not one of ours',
+        'Please open the link in the email we sent you. If it keeps happening, '
+        + 'write to ' + SUPPORT + '.');
+      return;
+    }
+    this.view.innerHTML = '<p class="muted">Loading…</p>';
+    fetch(this.cfg.openUrl + '?d=' + encodeURIComponent(this.token))
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (!r.ok || !j || j.ok !== true) {
+            throw new Error((j && j.error)
+              || 'We could not open that just now. Please try again, or write to ' + SUPPORT + '.');
+          }
+          self.booking = j.booking || {};
+          self.driver = j.driver || {};
+          if (self.cfg.prefill) self.cfg.prefill(self.state.answers, self.driver);
+          self.remember();
+          self.showConfirm();
+        });
+      })
+      .catch(function (e) {
+        dead('We could not open that', e.message || 'Please try again.');
+      });
   };
 
   Form.prototype.showStart = function (problem) {
@@ -188,10 +234,10 @@
 
     this.view.innerHTML =
       '<h1>Booking ' + esc(b.bookingNo) + '</h1>' +
-      '<p class="muted">Check this is you before you start.</p>' +
+      '<p class="muted">' + esc(this.cfg.confirmIntro || 'Check this is you before you start.') + '</p>' +
       '<h2>Your booking</h2>' +
       '<div class="facts">' +
-        fact('Name', b.hirer) +
+        fact(this.cfg.hirerLabel || 'Name', b.hirer) +
         fact('Campervan', b.category) +
         fact('Rego', b.rego) +
         fact('Pick up', [niceDate(b.pickupDate), b.pickupTime].filter(Boolean).join(', ')) +
@@ -262,6 +308,13 @@
     if (f.type === 'number') {
       return wrapOpen + '<label for="' + id + '">' + esc(f.label) + need + '</label>' +
         '<input type="number" inputmode="numeric" id="' + id + '" value="' + esc(a[f.key] || '') + '">' + wrapClose;
+    }
+    /* A real date input, so a phone offers its own picker and we get an
+       unambiguous YYYY-MM-DD rather than somebody's idea of 03/04. */
+    if (f.type === 'date') {
+      return wrapOpen + '<label for="' + id + '">' + esc(f.label) + need + '</label>' +
+        '<input type="date" id="' + id + '" value="' + esc(a[f.key] || '') + '"' +
+        (f.max ? ' max="' + esc(f.max) + '"' : '') + '>' + wrapClose;
     }
     if (f.type === 'file') {
       return wrapOpen + '<label for="' + id + '">' + esc(f.label) + need + '</label>' +
@@ -349,7 +402,8 @@
           });
         });
         if (f.allKey) a[f.allKey] = f.options.slice();
-      } else if (f.type === 'textarea' || f.type === 'text' || f.type === 'number') {
+      } else if (f.type === 'textarea' || f.type === 'text' || f.type === 'number'
+        || f.type === 'date') {
         var el = $(id);
         if (el) el.addEventListener('input', function () { a[f.key] = el.value; self.afterChange(); });
       } else if (f.type === 'ack') {
@@ -517,6 +571,10 @@
         if (a[f.key] !== 'yes') { this.say(f.missing || 'Please tick the box to confirm.'); return; }
       } else if (f.type === 'checks') {
         if (!(a[f.key] || []).length) { this.say(f.missing || ('Please answer: ' + f.label)); return; }
+      } else if (f.type === 'date') {
+        var dv = String(a[f.key] == null ? '' : a[f.key]).trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dv)) { this.say(f.missing || ('Please answer: ' + f.label)); return; }
+        if (f.max && dv > f.max) { this.say(f.tooLate || 'That date is in the future.'); return; }
       } else if (!String(a[f.key] == null ? '' : a[f.key]).trim()) {
         this.say(f.missing || ('Please answer: ' + f.label));
         return;
@@ -545,11 +603,15 @@
       var labels = [];
 
       body.append('form', self.slug);
-      body.append('bookingNo', self.booking.bookingNo);
-      body.append('lastName', (self.booking.hirer || '').split(/\s+/).slice(-1)[0] || '');
+      if (self.token) {
+        body.append('d', self.token);
+      } else {
+        body.append('bookingNo', self.booking.bookingNo);
+        body.append('lastName', (self.booking.hirer || '').split(/\s+/).slice(-1)[0] || '');
+        body.append('drivers', JSON.stringify(self.state.drivers));
+        body.append('acknowledged', a.acknowledged === 'yes' ? 'yes' : 'no');
+      }
       body.append('answers', JSON.stringify(a));
-      body.append('drivers', JSON.stringify(self.state.drivers));
-      body.append('acknowledged', a.acknowledged === 'yes' ? 'yes' : 'no');
 
       /* The order files are appended is the only thing that says what each one
          is: n8n names an uploaded file after its position and not after the
@@ -566,7 +628,7 @@
       if (sig) { labels.push('signature'); body.append('file', sig, 'signature.png'); }
       body.append('fileLabels', JSON.stringify(labels));
 
-      fetch(SUBMIT, { method: 'POST', body: body })
+      fetch(self.cfg.submitUrl || SUBMIT, { method: 'POST', body: body })
         .then(function (r) {
           return r.json().catch(function () { return null; }).then(function (j) {
             if (!r.ok || !j || j.ok !== true) {
