@@ -49,6 +49,17 @@
     ],
 
     sections: [
+      { heading: 'About you',
+        intro: 'These two go on your rental agreement, so we ask once and never again.',
+        fields: [
+        { type: 'date', key: 'dateOfBirth', label: 'Your date of birth',
+          required: true, max: new Date().toISOString().slice(0, 10),
+          missing: 'Please enter your date of birth.',
+          tooLate: 'That date of birth is in the future.' },
+        { type: 'text', key: 'address', label: 'Your home address',
+          required: true, missing: 'Please enter your home address.' }
+      ] },
+
       { heading: 'Your licence', fields: [
         { type: 'radio', key: 'licenceEnglish', label: 'Is your licence in English?',
           options: ['Yes', 'No'], required: true },
@@ -69,7 +80,9 @@
       ] },
 
       { heading: 'Anyone else driving',
-        intro: 'Everyone who will drive has to be named here. Up to four, and you can leave this empty.',
+        intro: 'Everyone who will drive has to be named here. Up to four, and you can leave this empty. '
+          + 'We only need a name and an email: we will write to each of them for their licence details, '
+          + 'so you do not have to collect them.',
         fields: [ { type: 'drivers' } ] },
 
       { heading: 'Before you set off',
