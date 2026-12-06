@@ -27,28 +27,10 @@
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color-scheme: light;
 }
-/* Device preference, only while the visitor has not chosen for themselves. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --bg: #000000; --surface: #111111; --ink: #f5f5f5; --muted: #a3a3a3; --line: #2a2a2a;
-    --accent: #ffffff; --accent-ink: #000000; --accent-soft: #1f1f1f;
-    --warn: #d4d4d4; --warn-soft: #262626; --bad: #ff8a80; --bad-soft: #2b1514;
-    color-scheme: dark;
-  }
-}
-/* An explicit choice always wins over the device, both ways. */
-:root[data-theme="dark"] {
-  --bg: #000000; --surface: #111111; --ink: #f5f5f5; --muted: #a3a3a3; --line: #2a2a2a;
-  --accent: #ffffff; --accent-ink: #000000; --accent-soft: #1f1f1f;
-  --warn: #d4d4d4; --warn-soft: #262626; --bad: #ff8a80; --bad-soft: #2b1514;
-  color-scheme: dark;
-}
-:root[data-theme="light"] {
-  --bg: #f5f5f5; --surface: #ffffff; --ink: #0a0a0a; --muted: #666666; --line: #e2e2e2;
-  --accent: #0a0a0a; --accent-ink: #ffffff; --accent-soft: #efefef;
-  --warn: #3d3d3d; --warn-soft: #e6e6e6; --bad: #b3261e; --bad-soft: #fbeceb;
-  color-scheme: light;
-}
+/* ALWAYS LIGHT, ON PURPOSE.
+   The hirer-facing pages and the rental agreement are all light, and what a
+   customer fills in should look like what we print and file. There is no dark
+   variant and no theme switch to get out of step with it. */
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -164,7 +146,6 @@ textarea { resize: vertical; min-height: 80px; }
       <img class="brand-mark" src="https://storage.googleapis.com/msgsndr/wMnxsKTekNKeaukJxYh8/media/17385b50-5c58-4caf-8349-97b9179032b2.jpg" alt="Waka Campa" width="32" height="32">
       <span class="brand-name">Waka Campa <em>Quotes</em></span>
     </a>
-    <button id="theme-btn" class="theme-btn" type="button" title="Switch between light and dark" aria-label="Switch between light and dark"></button>
   </div>
 </header>
 
@@ -348,32 +329,13 @@ textarea { resize: vertical; min-height: 80px; }
      customer's request. */
   var val = function (id) { var e = $(id); return e && e.value ? String(e.value).trim() : ''; };
 
-  /* ---------------- theme ----------------
-     Same behaviour as the agent portal: light by default, the device setting
-     applies until the visitor picks for themselves, and the choice sticks. */
-  (function theme() {
-    var KEY = 'wc_quote_theme';
-    var pick = null;
-    try { pick = localStorage.getItem(KEY); } catch (e) { pick = null; }
-    var apply = function (v) {
-      if (v) document.documentElement.setAttribute('data-theme', v);
-      else document.documentElement.removeAttribute('data-theme');
-      var dark = v ? v === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-      var btn = $('theme-btn');
-      if (btn) {
-        btn.textContent = dark ? '☀' : '☽';
-        btn.title = dark ? 'Switch to light' : 'Switch to dark';
-      }
-    };
-    apply(pick);
-    var btn = $('theme-btn');
-    if (btn) btn.addEventListener('click', function () {
-      var attr = document.documentElement.getAttribute('data-theme');
-      var darkNow = attr ? attr === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-      var next = darkNow ? 'light' : 'dark';
-      try { localStorage.setItem(KEY, next); } catch (e) {}
-      apply(next);
-    });
+  /* The theme switch was removed when these pages went always-light. A
+     visitor who had picked dark earlier still had it stored, so the stored
+     choice is cleared once rather than left to set an attribute nothing
+     styles any more. */
+  (function clearOldTheme() {
+    try { localStorage.removeItem('wc_quote_theme'); } catch (e) {}
+    document.documentElement.removeAttribute('data-theme');
   })();
 
   var form = $('quoteForm');
