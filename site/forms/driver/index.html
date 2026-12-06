@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waka Campa Driver Details</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../wc-form.css">
+</head>
+<body>
+<div class="top"><div class="wrap"><span class="brand">Waka Campa</span></div></div>
+<div class="wrap"><div id="view" class="card"><p class="muted">Loading…</p></div></div>
+
+<script src="../wc-form.js"></script>
+<script>
+/* The additional driver's own form.
+   The hirer names who else will drive and gives us nothing but a name and an
+   email, because a licence number read out over a kitchen table is a licence
+   number with a digit wrong in it, and the photo has to come from the person
+   holding the licence anyway. So each driver is written to, and this is what
+   that email opens.
+
+   There is deliberately no way to add another driver from here. Whoever is
+   paying decides who drives. A chain of invitations with nobody accountable
+   at the end of it is how an unlicensed stranger ends up driving three tonnes
+   of somebody else's campervan. */
+(function () {
+  WC.start({
+    slug: 'driver',
+    openUrl: 'https://n8n.wakacampa.com/webhook/driver-open',
+    submitUrl: 'https://n8n.wakacampa.com/webhook/driver-submit',
+
+    title: 'Your driver details',
+    intro: '',
+    hirerLabel: 'Booked by',
+    confirmIntro: 'You have been added as a driver on this hire. '
+      + 'Check it looks right, then send us your licence details.',
+
+    formTitle: 'Your licence',
+    formIntro: 'Anything marked needed has to be filled in before you can send it. '
+      + 'It takes about two minutes.',
+    sendLabel: 'Send my details',
+    doneTitle: 'That is everything',
+    doneText: 'Thank you. You are on the booking as a driver and there is nothing '
+      + 'more for you to do.',
+
+    /* Somebody correcting a typo should not retype the lot. */
+    prefill: function (answers, driver) {
+      if (driver.licenceNumber) answers.licenceNumber = driver.licenceNumber;
+      if (driver.licenceCountry) answers.licenceCountry = driver.licenceCountry;
+      if (driver.dateOfBirth) answers.dateOfBirth = driver.dateOfBirth;
+    },
+
+    sections: [
+      { heading: 'About you',
+        intro: 'These go on the rental agreement, so they have to match your licence.',
+        fields: [
+        { type: 'date', key: 'dateOfBirth', label: 'Your date of birth',
+          required: true, max: new Date().toISOString().slice(0, 10),
+          missing: 'Please enter your date of birth.',
+          tooLate: 'That date of birth is in the future.' }
+      ] },
+
+      { heading: 'Your licence', fields: [
+        { type: 'text', key: 'licenceCountry', label: 'Country the licence was issued in',
+          required: true, missing: 'Which country issued your licence?' },
+        { type: 'text', key: 'licenceNumber', label: 'Licence number',
+          required: true, missing: 'Please enter your licence number.' },
+        { type: 'radio', key: 'licenceEnglish', label: 'Is your licence in English?',
+          options: ['Yes', 'No'], required: true,
+          missing: 'Please tell us whether your licence is in English.' },
+        { type: 'note', text: 'A licence that is not in English needs an NZTA-approved '
+          + 'translation before you drive. Talk to whoever made the booking, or write to '
+          + 'support@wakacampa.com and we will arrange one.' },
+        { type: 'file', key: 'licenceFront', label: 'Photo of your licence, front',
+          accept: 'image/*,application/pdf', required: true,
+          missing: 'We need a photo of the front of your licence.' },
+        { type: 'file', key: 'licenceBack', label: 'Photo of your licence, back',
+          accept: 'image/*,application/pdf' }
+      ] },
+
+      { heading: 'Confirm', fields: [
+        { type: 'ack', key: 'acknowledged', required: true,
+          label: 'This is my own licence and the details above are correct',
+          missing: 'Please confirm the details are yours and correct.' }
+      ] }
+    ]
+  });
+}());
+</script>
+</body>
+</html>
