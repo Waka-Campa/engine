@@ -288,6 +288,21 @@ textarea { resize: vertical; min-height: 80px; }
         </div>
       </div>
 
+      <!-- Only shown once booking is actually possible. A quote is a price and
+           does not need somebody's date of birth; a booking does, because both
+           of these print on the rental agreement and we would otherwise be
+           asking for them again at a counter with a queue behind it. -->
+      <div class="grid" id="driverBlock" hidden>
+        <div class="field">
+          <label class="fld" for="licenceCountry">Country your driver licence was issued in</label>
+          <input type="text" id="licenceCountry" name="licenceCountry" autocomplete="country-name">
+        </div>
+        <div class="field">
+          <label class="fld" for="dateOfBirth">Date of birth of the main driver</label>
+          <input type="date" id="dateOfBirth" name="dateOfBirth">
+        </div>
+      </div>
+
       <p class="alert bad small" id="errorBox" hidden style="margin-top:12px"></p>
 
       <div class="actions" style="margin-top:16px">
@@ -803,6 +818,16 @@ textarea { resize: vertical; min-height: 80px; }
     var cat = chosenCategory();
     var free = bookingOpen && cat && avail && avail[cat] && avail[cat].available > 0;
     btn.disabled = !free;
+
+    /* The two booking-only questions appear exactly when booking becomes
+       possible, so a visitor who only ever wants a price is never asked for
+       their date of birth. */
+    var block = $('driverBlock');
+    if (block) {
+      block.hidden = !free;
+      var dob = $('dateOfBirth');
+      if (dob && !dob.max) dob.max = new Date().toISOString().slice(0, 10);
+    }
     if (!bookingOpen) {
       note.textContent = 'Request a quote and our team will confirm the campervan is free and come back to you, usually the same day. Nothing is charged here and this does not hold a vehicle.';
     } else if (!cat) {
@@ -913,6 +938,15 @@ textarea { resize: vertical; min-height: 80px; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('email').value.trim())) { showError('Please enter a valid email address.'); return; }
     if (fullPhone().length < 8) { showError('Please enter a phone number we can reach you on, including the area code.'); return; }
 
+    /* Required to book, not to ask for a price. */
+    var licenceCountry = ($('licenceCountry') || {}).value || '';
+    var dateOfBirth = ($('dateOfBirth') || {}).value || '';
+    var travellers = Number(($('people') || {}).value || 0);
+    if (!licenceCountry.trim()) { showError('Please tell us which country issued your driver licence.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) { showError('Please enter the main driver’s date of birth.'); return; }
+    if (dateOfBirth > new Date().toISOString().slice(0, 10)) { showError('That date of birth is in the future.'); return; }
+    if (!(travellers >= 1)) { showError('Please tell us how many are travelling.'); return; }
+
     var btn = $('bookNowBtn');
     var was = btn.textContent;
     btn.disabled = true;
@@ -935,6 +969,10 @@ textarea { resize: vertical; min-height: 80px; }
         dropoffTime: $('dropoffTime').value,
         category: cat,
         people: $('people').value,
+        /* Held from the moment the booking is made, so the check-in form and
+           the rental agreement prefill instead of asking a third time. */
+        licenceCountry: licenceCountry.trim(),
+        dateOfBirth: dateOfBirth,
         /* The cover and the extras the customer actually chose.
            Left out until 5 December, and the price on the page was not the
            price we booked. Somebody taking Risk Taker was shown 1322 and
