@@ -299,11 +299,23 @@ textarea { resize: vertical; min-height: 80px; }
   </form>
 
   <section class="card" id="done" hidden>
-    <h2>Thanks, we have your request</h2>
-    <p class="muted small" style="margin-bottom:0">Your reference</p>
+    <h2 id="doneTitle">Thanks, we have your request</h2>
+
+    <!-- THE BOOKING NUMBER IS THE ONE THE CUSTOMER KEEPS.
+         Four digits, the same shape every Waka Campa booking has had, and the
+         only thing any of our forms ask them for. The reference is ours, for
+         tracing, and it used to be the only thing shown here, which left people
+         quoting a fourteen character string nobody asks for. -->
+    <div id="doneNumberWrap" hidden>
+      <p class="muted small" style="margin-bottom:0">Your booking number</p>
+      <p class="ref" id="doneNumber"></p>
+      <p class="muted small" style="margin-top:-6px">This is all you need to quote us. It opens your check-in form and your rental agreement.</p>
+    </div>
+
+    <p class="muted small" style="margin-bottom:0">Our reference</p>
     <p class="ref" id="doneRef"></p>
     <p id="doneMsg"></p>
-    <p class="muted small" style="margin-bottom:0">Keep this reference handy if you get in touch before we reply.</p>
+    <p class="muted small" style="margin-bottom:0" id="doneFoot">Keep this reference handy if you get in touch before we reply.</p>
   </section>
 
 </main>
@@ -871,6 +883,7 @@ textarea { resize: vertical; min-height: 80px; }
           btn.textContent = 'Request my quote';
           return;
         }
+        /* A quote has no booking number yet, so only the reference shows. */
         $('doneRef').textContent = data.ref || '';
         $('doneMsg').textContent = data.message || '';
         form.hidden = true;
@@ -955,6 +968,13 @@ textarea { resize: vertical; min-height: 80px; }
           /* A refusal usually means somebody else just took it, so re-read. */
           refreshAvailability();
           return;
+        }
+        if (d.booking_no) {
+          $('doneNumber').textContent = d.booking_no;
+          $('doneNumberWrap').hidden = false;
+          $('doneTitle').textContent = 'Thanks, we have your booking';
+          $('doneFoot').textContent = 'Quote your booking number if you get in touch. '
+            + 'Our reference is only there to help us trace it.';
         }
         $('doneRef').textContent = d.ref || '';
         $('doneMsg').textContent = d.message || '';
